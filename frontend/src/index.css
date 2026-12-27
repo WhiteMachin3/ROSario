@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-surface-900 text-gray-100;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-surface-800;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-600 rounded;
+  }
+}
+
+/* React Flow Controls: the library ships highly specific CSS and button styles
+   with white SVG `fill: currentColor`. Since the body is dark, currentColor
+   resolves to white, making icons invisible. Force a high-contrast dark theme
+   with !important to override the library CSS. */
+.react-flow__controls {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.8) !important;
+  border-radius: 6px !important;
+  overflow: hidden !important;
+  background: #0d1117 !important;
+}
+.react-flow__controls-button {
+  background: #161b22 !important;             /* surface-800 */
+  border-bottom: 1px solid #30363d !important;
+  border-right: none !important;
+  color: #f3f4f6 !important;                  /* gray-100, maximum contrast */
+  fill: #f3f4f6 !important;
+  width: 32px !important;
+  height: 32px !important;
+}
+.react-flow__controls-button:last-child {
+  border-bottom: none !important;
+}
+.react-flow__controls-button:hover {
+  background: #21262d !important;             /* surface-700 */
+  color: #22c55e !important;                  /* brand green on hover */
+  fill: #22c55e !important;
+}
+.react-flow__controls-button svg {
+  fill: currentColor !important;
+  width: 16px !important;
+  height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
+}
+.react-flow__controls-button path {
+  fill: currentColor !important;
+}
+.react-flow__attribution { display: none !important; }

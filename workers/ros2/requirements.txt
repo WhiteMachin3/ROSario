@@ -1,0 +1,14 @@
+# Worker ROS 2 (Humble, Python 3.10) — versiones fijadas (==) para builds
+# reproducibles. Los pins difieren del worker ROS 1 (Python 3.8): numpy
+# y pydantic resuelven a versiones distintas en 3.10. Regenerar a propósito con
+# las versiones reales del contenedor:
+#   docker exec rosario-worker-ros2-1 python3 -c \
+#     "import importlib.metadata as m;[print(f'{p}=={m.version(p)}') for p in ('pydantic','scapy','opencv-python-headless','numpy')]"
+celery[redis]==5.3.6
+kombu[redis]==5.5.4
+redis==5.0.1
+pydantic==2.13.4
+scapy==2.7.0
+python-nmap==0.7.1
+opencv-python-headless==5.1.0.95
+numpy==2.2.6

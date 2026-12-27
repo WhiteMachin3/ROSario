@@ -1,0 +1,31 @@
+site_name: ROSario
+docs_dir: docs
+site_dir: qa/prepublicacion/site
+repo_url: https://github.com/WhiteMachin3/ROSario
+edit_uri: ''
+theme:
+  name: material
+  logo: media/mark-dark.svg
+  favicon: media/mark-dark.svg
+  font: false
+  palette:
+    scheme: slate
+    primary: black
+    accent: teal
+nav:
+  - English: index.md
+  - Español: es.md
+  - Architecture: architecture.md
+  - Arquitectura: architecture.es.md
+  - Data integrity: data-integrity.en.md
+  - Integridad de datos: data-integrity.md
+exclude_docs: |
+  modules*.md
+  reference*.md
+markdown_extensions:
+  - tables
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

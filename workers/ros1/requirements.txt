@@ -1,0 +1,12 @@
+# Worker ROS 1 (Noetic, Python 3.8) — versiones fijadas (==) para builds
+# reproducibles. Los pins difieren del worker ROS 2 (Python 3.10): numpy
+# y pydantic resuelven a versiones distintas en 3.8. Regenerar a propósito con
+# las versiones reales del contenedor:
+#   docker exec rosario-worker-ros1-1 python3 -c \
+#     "import importlib.metadata as m;[print(f'{p}=={m.version(p)}') for p in ('pydantic','scapy','opencv-python-headless','numpy')]"
+celery[redis]==5.3.6
+redis==5.0.1
+pydantic==2.10.6
+scapy==2.7.0
+opencv-python-headless==5.1.0.95
+numpy==1.24.4

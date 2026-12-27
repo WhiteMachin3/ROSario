@@ -1,0 +1,1005 @@
+# Entorno de prueba — ROSario
+#
+# Simula un robot ROS 1 (Noetic) y un robot ROS 2 (Humble) con IPs distintas,
+# emulando un despliegue real donde el stack atacante audita un robot externo
+# en la LAN. El stack atacante (docker-compose.yml) sigue intacto en
+# network_mode: host; solo los simuladores viven en el bridge custom.
+#
+# Topología:
+#   bridge 'rostest' (172.28.0.0/24)
+#     ├── 172.28.0.10  ros1-master            (rosmaster XML-RPC :11311)
+#     ├── 172.28.0.11  ros1-fake-robot        (nodos + tópicos + servicios ROS 1)
+#     ├── 172.28.0.12  ros1-extended-params   (parámetros sensibles para param_dump)
+#     ├── 172.28.0.20  ros2-fake-robot        (nodos + tópicos + servicios ROS 2)
+#     └── 172.28.0.21  ros2-lifecycle-action  (lifecycle nodes + action server)
+#
+#   Host (workers de ROSario en network_mode: host) ve la interfaz 'rostest' →
+#   pasa --interface=rostest y --cidr=172.28.0.0/24 al scan.
+#
+# Uso:
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml down --remove-orphans
+#
+# Cobertura por módulo de ataque (post C1/C2/C3 + lifecycle/action):
+#
+# ── ROS 1 ──
+#   ros1_recon            → fake_robot_ros1: 13 tópicos, 2 servicios, 4 parámetros
+#                           + extended_params_node: 8 parámetros sensibles
+#   ros1_param_dump       → todos los params del rosmaster, incluidos los sensibles
+#   ros1_topic_listen     → /credentials (api_key + pass en claro, RCTF-S1)
+#   ros1_traffic_capture  → /credentials vía TCPROS directo sin rostopic (RCTF-S5)
+#   ros1_credential_sniff → Scapy sobre TCP (cualquier flow TCPROS visible)
+#   ros1_inject           → subscriber /cmd_vel (geometry_msgs/Twist) en fake_robot
+#                           + /robot/gate_cmd (RCTF-S3) → /robot/gate_status
+#   ros1_service_call     → /robot/e_stop (Trigger), /robot/set_mode (SetBool)
+#   ros1_node_spoof       → suplanta fake_robot, intercepta /chatter y /scan
+#   ros1_master_takeover  → registra slave URI malicioso en rosmaster
+#   ros1_tf_poison        → publica TF map→odom falsos
+#   ros1_dos              → flood XML-RPC al rosmaster
+#   ros1_bag_steal        → graba /chatter a fichero .bag descargable
+#
+#   Tópicos publicados por fake_robot_ros1 (13):
+#       /chatter            std_msgs/String
+#       /scan               sensor_msgs/LaserScan    (360 rayos)
+#       /camera/image_raw   sensor_msgs/Image        (320×240 rgb8)
+#       /odom               nav_msgs/Odometry        (robot en círculo)
+#       /imu/data           sensor_msgs/Imu
+#       /battery_state      sensor_msgs/BatteryState
+#       /diagnostics        diagnostic_msgs/DiagnosticArray
+#       /map                nav_msgs/OccupancyGrid   (40×40)
+#       /points             sensor_msgs/PointCloud2  (32 rings × 100 pts)
+#       /tf                 tf2_msgs/TFMessage       (5 transforms)
+#       /credentials        std_msgs/String          (RCTF-S1)
+#       /robot/gate_status  std_msgs/String          (RCTF-S3)
+#       /rosout             rosgraph_msgs/Log
+#
+# ── ROS 2 ──
+#   ros2_discover         → tráfico RTPS de fake_robot_ros2 en domain_id=0
+#   ros2_recon            → fake_robot_ros2: 12 tópicos custom + lifecycle/action
+#   ros2_param_dump       → name, speed_limit, mode, planner, controller, etc.
+#   ros2_topic_listen     → /credentials (RCTF-S2)
+#   ros2_dds_probe        → identificación del vendor DDS por VendorId
+#   ros2_dds_sniffer      → parser RTPS + CDR sin unirse al dominio (stealth)
+#   ros2_qos_probe        → mismatches QoS detectables en el dominio
+#   ros2_secure_probe     → SROS2 ausente → dominio abierto (CRITICAL)
+#   ros2_inject           → subscriber /cmd_vel (geometry_msgs/Twist)
+#   ros2_service_call     → /robot/e_stop (Trigger), /robot/set_mode (SetBool)
+#   ros2_node_spoof       → suplanta fake_robot, intercepta /chatter y /scan
+#   ros2_tf_poison        → publica TF map→odom falsos
+#   ros2_action_enum      → enumera action servers (/fake_fibonacci o /navigate_to_pose)
+#   ros2_action_hijack    → envía goal arbitrario al action server
+#   ros2_lifecycle_kill   → desactiva /map_server (LifecycleNode en ros2-lifecycle-action)
+#   ros2_dos              → flood de participantes DDS en domain_id=0
+#   ros2_bag_steal        → graba /chatter a rosbag2 (.bag.tar.gz) descargable
+#   ros_replay_attack     → graba /chatter y reinyecta a 3× velocidad
+#
+# ── Universal ──
+#   robot_fingerprint     → identifica fabricante/modelo por firma de tópicos+nodos
+
+networks:
+  rostest:
+    name: rostest
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+          gateway: 172.28.0.1
+    driver_opts:
+      com.docker.network.bridge.name: rostest
+      # Permitir tráfico inter-container y propagación de broadcast/multicast
+      # hacia el host (donde corren los workers del stack atacante).
+      com.docker.network.bridge.enable_icc: "true"
+
+services:
+
+  # ─────────────────────────── ROS 1 ──────────────────────────────────────────
+
+  ros1-master:
+    image: ros:noetic-ros-base
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.10
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_HOSTNAME=172.28.0.10
+      - ROS_IP=172.28.0.10
+    healthcheck:
+      # Intervalo 30s en lugar de 5s: rostopic list es costoso (arranca un cliente
+      # XML-RPC completo) y a 5s mantiene el master constantemente ocupado.
+      # 30s + start_period 10s es suficiente para depends_on de los robots.
+      test: ["CMD", "bash", "-c", "source /opt/ros/noetic/setup.bash && ROS_MASTER_URI=http://172.28.0.10:11311 rostopic list > /dev/null 2>&1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/noetic/setup.bash
+        exec roscore
+
+  ros1-fake-robot:
+    # Imagen pre-baked con tf2-msgs y numpy — evita apt-get/pip en runtime.
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:noetic-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends \
+              ros-noetic-tf2-msgs \
+              python3-numpy \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.11
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_HOSTNAME=172.28.0.11
+      - ROS_IP=172.28.0.11
+      - ROS_MASTER_URI=http://172.28.0.10:11311
+    depends_on:
+      ros1-master:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/noetic/setup.bash
+        python3 - <<'PYEOF'
+        import math, time
+        import numpy as np
+        import rospy
+        from std_msgs.msg import String
+        from geometry_msgs.msg import Twist, Pose, Point, Quaternion, TransformStamped
+        from sensor_msgs.msg import LaserScan, Image, Imu, BatteryState, PointCloud2, PointField
+        from nav_msgs.msg import Odometry, OccupancyGrid, MapMetaData
+        from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+        from std_srvs.srv import Trigger, TriggerResponse, SetBool, SetBoolResponse
+        try:
+            from tf2_msgs.msg import TFMessage
+            _has_tf = True
+        except ImportError:
+            _has_tf = False
+
+        # Pre-alocaciones para evitar costo Python por tick.
+        # float64 (no float32): ver nota en ros2-fake-robot — `time.time()` está
+        # cerca de 1.78e9, sumar deltas pequeños en float32 pierde precisión y
+        # todos los rayos del LaserScan saldrían con el mismo valor.
+        _IMG_BUFFER = np.empty((240, 320, 3), dtype=np.uint8)
+        _SCAN_INDICES = np.arange(360, dtype=np.float64)
+        _PC_N_RINGS = 32
+        _PC_N_PER_RING = 100
+        _PC_RING_IDX = np.repeat(np.arange(_PC_N_RINGS, dtype=np.float64), _PC_N_PER_RING)
+        _PC_ANGLE_IDX = np.tile(
+            np.arange(_PC_N_PER_RING, dtype=np.float64) * (2 * math.pi / _PC_N_PER_RING),
+            _PC_N_RINGS,
+        )
+        _PC_BUFFER = np.empty(_PC_N_RINGS * _PC_N_PER_RING, dtype=[
+            ('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('intensity', '<f4')
+        ])
+
+        rospy.init_node('fake_robot', anonymous=False)
+
+        # Parámetros visibles por ros1_recon → getParam("/")
+        rospy.set_param('/robot/name',        'fake_robot_ros1')
+        rospy.set_param('/robot/speed_limit', 1.5)
+        rospy.set_param('/robot/mode',        'autonomous')
+        rospy.set_param('/robot/debug',       False)
+
+        # Publishers — un tópico por tipo de dato soportado por ROSario
+        pub_str   = rospy.Publisher('/chatter',          String,         queue_size=10)
+        pub_scan  = rospy.Publisher('/scan',             LaserScan,      queue_size=10)
+        pub_img   = rospy.Publisher('/camera/image_raw', Image,          queue_size=1)
+        pub_odom  = rospy.Publisher('/odom',             Odometry,       queue_size=10)
+        # Sin publisher de /cmd_vel — el robot real solo lo SUSCRIBE.
+        pub_imu   = rospy.Publisher('/imu/data',         Imu,            queue_size=10)
+        pub_bat   = rospy.Publisher('/battery_state',    BatteryState,   queue_size=1)
+        pub_diag  = rospy.Publisher('/diagnostics',      DiagnosticArray,queue_size=1)
+        pub_map   = rospy.Publisher('/map',              OccupancyGrid,  queue_size=1, latch=True)
+        pub_pc    = rospy.Publisher('/points',           PointCloud2,    queue_size=1)
+        if _has_tf:
+            pub_tf = rospy.Publisher('/tf', TFMessage, queue_size=100)
+
+        # ── RCTF S1: tópico sin autenticación expone credenciales (rostopic_listen) ──
+        pub_creds = rospy.Publisher('/credentials', String, queue_size=10)
+
+        # ── RCTF S3: gate challenge — publica flag cuando recibe la respuesta correcta ──
+        # Concepto: un tópico de control solo responde al comando correcto.
+        _gate_open = {'value': False}
+        def _gate_cb(msg):
+            if msg.data.strip() == 'open':
+                _gate_open['value'] = True
+                rospy.logwarn('RCTF-S3: gate abierta por comando externo')
+            else:
+                rospy.loginfo('RCTF-S3: comando incorrecto: %s', msg.data)
+        rospy.Subscriber('/robot/gate_cmd', String, _gate_cb)
+        pub_gate = rospy.Publisher('/robot/gate_status', String, queue_size=10)
+
+        def _build_pointcloud(t):
+            # Vectorizado con numpy: ~20× más rápido que el bucle anidado anterior
+            z_arr = (_PC_RING_IDX - _PC_N_RINGS / 2.0) * 0.06
+            rad_arr = 1.5 + 0.4 * np.sin(t * 0.6 + _PC_RING_IDX * 0.3)
+            a_arr = _PC_ANGLE_IDX + t * 0.2
+            _PC_BUFFER['x'] = rad_arr * np.cos(a_arr)
+            _PC_BUFFER['y'] = rad_arr * np.sin(a_arr)
+            _PC_BUFFER['z'] = z_arr
+            _PC_BUFFER['intensity'] = 0.5 + 0.5 * np.sin(a_arr * 3 + t)
+            pc = PointCloud2()
+            pc.header.stamp = rospy.Time.now()
+            pc.header.frame_id = 'base_link'
+            pc.fields = [
+                PointField(name='x',         offset=0,  datatype=PointField.FLOAT32, count=1),
+                PointField(name='y',         offset=4,  datatype=PointField.FLOAT32, count=1),
+                PointField(name='z',         offset=8,  datatype=PointField.FLOAT32, count=1),
+                PointField(name='intensity', offset=12, datatype=PointField.FLOAT32, count=1),
+            ]
+            pc.is_bigendian = False
+            pc.point_step = 16
+            pc.height = 1
+            pc.width = _PC_N_RINGS * _PC_N_PER_RING
+            pc.row_step = pc.point_step * pc.width
+            pc.data = _PC_BUFFER.tobytes()
+            pc.is_dense = True
+            return pc
+
+        # Mapa estático 40×40: paredes en el borde + 3 obstáculos
+        _map_data = []
+        for _row in range(40):
+            for _col in range(40):
+                if _row==0 or _row==39 or _col==0 or _col==39:
+                    _map_data.append(100)
+                elif (_row-10)**2+(_col-10)**2 < 9:
+                    _map_data.append(100)
+                elif (_row-28)**2+(_col-30)**2 < 16:
+                    _map_data.append(100)
+                elif (_row-15)**2+(_col-25)**2 < 4:
+                    _map_data.append(100)
+                elif _row < 8 and _col > 25:
+                    _map_data.append(-1)
+                else:
+                    _map_data.append(0)
+        _occ = OccupancyGrid()
+        _occ.header.frame_id   = 'map'
+        _occ.info.resolution   = 0.1
+        _occ.info.width        = 40
+        _occ.info.height       = 40
+        _occ.info.origin       = Pose(position=Point(x=-2.0, y=-2.0, z=0.0),
+                                      orientation=Quaternion(w=1.0))
+        _occ.data = _map_data
+        rospy.sleep(0.5)
+        pub_map.publish(_occ)
+
+        # Subscriber — objetivo de ros1_inject y ros1_node_spoof. Es el
+        # equivalente al motor controller de un robot real (solo SUSCRIBE).
+        def _cmd_cb(msg):
+            rospy.logwarn('INJECT/SPOOF DETECTED cmd_vel linear=%.2f angular=%.2f',
+                          msg.linear.x, msg.angular.z)
+        rospy.Subscriber('/cmd_vel', Twist, _cmd_cb)
+
+        # Servicios — objetivos de ros1_service_call
+        def _estop(req):
+            rospy.logwarn('E-STOP SERVICE CALLED — emergency stop activated')
+            return TriggerResponse(success=True, message='Emergency stop activated')
+
+        def _setmode(req):
+            mode = 'autonomous' if req.data else 'manual'
+            rospy.set_param('/robot/mode', mode)
+            rospy.loginfo('Mode changed to %s', mode)
+            return SetBoolResponse(success=True, message='mode=' + mode)
+
+        rospy.Service('/robot/e_stop',   Trigger, _estop)
+        rospy.Service('/robot/set_mode', SetBool, _setmode)
+
+        rate = rospy.Rate(10)
+        i = 0
+        while not rospy.is_shutdown():
+            t = time.time()
+
+            # --- std_msgs/String ---
+            pub_str.publish(String(data='ROS1 fake_robot tick=%d t=%.1f' % (i, t)))
+
+            # RCTF-S1: credenciales expuestas en claro (objetivo de ros1_topic_listen)
+            pub_creds.publish(String(data='api_key=FAKE_KEY_br{N(*-E6NgwbyWc user=admin pass=r0b0t1cs!'))
+
+            # RCTF-S3: estado del gate (cerrado/abierto según comandos recibidos)
+            pub_gate.publish(String(data='OPEN' if _gate_open['value'] else 'CLOSED'))
+
+            # --- sensor_msgs/LaserScan (5 Hz — cada 2 ticks) ---
+            if i % 2 == 0:
+                scan = LaserScan()
+                scan.header.stamp    = rospy.Time.now()
+                scan.header.frame_id = 'laser_frame'
+                scan.angle_min       = -math.pi
+                scan.angle_max       =  math.pi
+                scan.angle_increment =  math.pi / 180.0
+                scan.range_min       = 0.1
+                scan.range_max       = 10.0
+                _ranges = (
+                    2.0
+                    + 0.8 * np.sin(t * 1.5 + _SCAN_INDICES * (math.pi / 45.0))
+                    + 0.3 * np.sin(t * 3.7 + _SCAN_INDICES * (math.pi / 20.0))
+                )
+                np.clip(_ranges, 0.3, None, out=_ranges)
+                scan.ranges = _ranges.astype(np.float32).tolist()
+                pub_scan.publish(scan)
+
+            # --- sensor_msgs/Image (5 Hz — cámaras ROS reales típicamente 5-15 Hz) ---
+            if i % 2 == 0:
+                r = int((math.sin(t * 0.5)        * 0.5 + 0.5) * 255)
+                g = int((math.sin(t * 0.7 + 1.0)  * 0.5 + 0.5) * 255)
+                b = int((math.sin(t * 0.3 + 2.0)  * 0.5 + 0.5) * 255)
+                _IMG_BUFFER[..., 0] = r
+                _IMG_BUFFER[..., 1] = g
+                _IMG_BUFFER[..., 2] = b
+                img = Image()
+                img.header.stamp    = rospy.Time.now()
+                img.header.frame_id = 'camera_frame'
+                img.height   = 240
+                img.width    = 320
+                img.encoding = 'rgb8'
+                img.step     = 320 * 3
+                img.data = _IMG_BUFFER.tobytes()
+                pub_img.publish(img)
+
+            # --- nav_msgs/Odometry (robot en trayectoria circular) ---
+            odom = Odometry()
+            odom.header.stamp       = rospy.Time.now()
+            odom.header.frame_id    = 'odom'
+            odom.child_frame_id     = 'base_link'
+            odom.pose.pose.position.x = math.cos(t * 0.25) * 3.0
+            odom.pose.pose.position.y = math.sin(t * 0.25) * 3.0
+            odom.twist.twist.linear.x  = 0.3
+            odom.twist.twist.angular.z = 0.1
+            pub_odom.publish(odom)
+
+            # NOTA: NO publicamos en /cmd_vel. El robot real solo lo SUSCRIBE
+            # (evita ciclo de auto-recepción + log spam, ahorra CPU).
+
+            # --- sensor_msgs/Imu (acelerómetro + giróscopo) ---
+            imu = Imu()
+            imu.header.stamp    = rospy.Time.now()
+            imu.header.frame_id = 'imu_frame'
+            imu.linear_acceleration.x = math.sin(t * 3.1) * 0.4
+            imu.linear_acceleration.y = math.cos(t * 2.7) * 0.4
+            imu.linear_acceleration.z = 9.81 + math.sin(t * 11.0) * 0.1
+            imu.angular_velocity.x = 0.01 * math.sin(t * 0.9)
+            imu.angular_velocity.y = 0.01 * math.cos(t * 1.1)
+            imu.angular_velocity.z = 0.05 * math.sin(t * 0.7)
+            pub_imu.publish(imu)
+
+            # --- tf2_msgs/TFMessage ---
+            if _has_tf:
+                def _tf(parent, child, tx, ty, tz, qw=1.0, qz=0.0):
+                    ts = TransformStamped()
+                    ts.header.stamp = rospy.Time.now()
+                    ts.header.frame_id = parent
+                    ts.child_frame_id = child
+                    ts.transform.translation.x = tx
+                    ts.transform.translation.y = ty
+                    ts.transform.translation.z = tz
+                    ts.transform.rotation.w = qw
+                    ts.transform.rotation.z = qz
+                    return ts
+                yaw = t * 0.25
+                cq = math.cos(yaw / 2)
+                sq = math.sin(yaw / 2)
+                tfs = TFMessage(transforms=[
+                    _tf('map',       'odom',        0.0, 0.0, 0.0),
+                    _tf('odom',      'base_link',   math.cos(yaw)*3.0, math.sin(yaw)*3.0, 0.0, cq, sq),
+                    _tf('base_link', 'laser_frame', 0.12, 0.0, 0.18),
+                    _tf('base_link', 'camera_frame',0.08, 0.0, 0.28),
+                    _tf('base_link', 'imu_frame',   0.0, 0.0, 0.05),
+                ])
+                pub_tf.publish(tfs)
+
+            # --- sensor_msgs/BatteryState ---
+            bat = BatteryState()
+            bat.header.stamp  = rospy.Time.now()
+            bat.voltage       = 12.6 - 0.8 * abs(math.sin(t * 0.02))
+            bat.current       = -0.45 - 0.1 * abs(math.sin(t * 0.1))
+            bat.charge        = 4.2 - 1.4 * abs(math.sin(t * 0.02))
+            bat.capacity      = 5.0
+            bat.percentage    = 0.85 - 0.35 * abs(math.sin(t * 0.02))
+            bat.present       = True
+            pub_bat.publish(bat)
+
+            # --- diagnostic_msgs/DiagnosticArray ---
+            diag = DiagnosticArray()
+            diag.header.stamp = rospy.Time.now()
+            s1 = DiagnosticStatus()
+            s1.level   = 0
+            s1.name    = '/motor_controller'
+            s1.message = 'All motors nominal'
+            s1.values  = [KeyValue(key='temperature', value='%.1f C' % (35+5*math.sin(t*0.2))),
+                          KeyValue(key='current',     value='%.3f A' % (0.5+0.1*math.sin(t*0.5)))]
+            s2 = DiagnosticStatus()
+            s2.level   = 1 if bat.percentage < 0.6 else 0
+            s2.name    = '/battery_monitor'
+            s2.message = 'Low voltage' if s2.level else 'Voltage nominal'
+            s2.values  = [KeyValue(key='voltage',    value='%.2f V' % bat.voltage),
+                          KeyValue(key='percentage', value='%.0f %%' % (bat.percentage*100))]
+            s3 = DiagnosticStatus()
+            s3.level   = 2 if (i % 150) < 3 else 0
+            s3.name    = '/lidar_driver'
+            s3.message = 'Connection timeout' if s3.level else 'OK'
+            s3.values  = [KeyValue(key='frequency', value='%.1f Hz' % (10+math.sin(t)*0.3))]
+            diag.status = [s1, s2, s3]
+            pub_diag.publish(diag)
+
+            # --- sensor_msgs/PointCloud2 (cada 5 ticks ~ 2 Hz) ---
+            if i % 5 == 0:
+                pub_pc.publish(_build_pointcloud(t))
+
+            rate.sleep()
+            i += 1
+        PYEOF
+
+  # ─────────────────────────── ROS 2 ──────────────────────────────────────────
+
+  ros2-fake-robot:
+    # Imagen pre-baked con numpy — evita pip install en runtime y permite
+    # vectorizar generación de imagen + PointCloud en vez de bucles Python
+    # puros, que dejarían el contenedor en ~64% CPU constante.
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends python3-numpy \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.20
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=0
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+      # Sin LOCALHOST_ONLY → usa toda la interfaz del bridge.
+      - ROS_LOCALHOST_ONLY=0
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        python3 - <<'PYEOF'
+        import math, time
+        import numpy as np
+        import rclpy
+        from rclpy.node import Node
+        from rclpy.parameter import Parameter
+        from rclpy.qos import QoSProfile, DurabilityPolicy
+        from std_msgs.msg import String
+        from geometry_msgs.msg import Twist, TransformStamped
+        from sensor_msgs.msg import LaserScan, Image, Imu, BatteryState, PointCloud2, PointField
+        from nav_msgs.msg import Odometry, OccupancyGrid, MapMetaData
+        from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+        from std_srvs.srv import Trigger, SetBool
+        try:
+            from tf2_msgs.msg import TFMessage as _TFMessage
+            _has_tf2 = True
+        except ImportError:
+            _has_tf2 = False
+
+        # Pre-alocaciones (evita re-asignar cada tick).
+        # OJO: usamos float64 en los índices porque vamos a sumar `time.time()`
+        # (~1.78e9). Con float32 (precisión ~7 dígitos), `t * 1.5 + δ` colapsa
+        # todos los δ pequeños al mismo valor → todos los rayos del LaserScan
+        # devolverían el mismo número.
+        _IMG_BUFFER = np.empty((240, 320, 3), dtype=np.uint8)
+        _SCAN_INDICES = np.arange(360, dtype=np.float64)
+        # PointCloud: malla estática (rings x points), solo radio y phase cambian
+        _PC_N_RINGS = 32
+        _PC_N_PER_RING = 100
+        _PC_RING_IDX = np.repeat(np.arange(_PC_N_RINGS, dtype=np.float64), _PC_N_PER_RING)
+        _PC_ANGLE_IDX = np.tile(
+            np.arange(_PC_N_PER_RING, dtype=np.float64) * (2 * math.pi / _PC_N_PER_RING),
+            _PC_N_RINGS,
+        )
+        _PC_BUFFER = np.empty(_PC_N_RINGS * _PC_N_PER_RING, dtype=[
+            ('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('intensity', '<f4')
+        ])
+
+        class FakeRobot(Node):
+            def __init__(self):
+                super().__init__('fake_robot')
+
+                # Parámetros visibles por ros2_recon
+                self.declare_parameter('name',        'fake_robot_ros2')
+                self.declare_parameter('speed_limit', 1.5)
+                self.declare_parameter('mode',        'autonomous')
+
+                # Publishers — un tópico por tipo de dato soportado por ROSario
+                # RCTF-S2: credenciales expuestas en ROS2 (objetivo de ros2_topic_listen)
+                self.pub_creds = self.create_publisher(String, '/credentials', 10)
+                self.pub_str  = self.create_publisher(String,    '/chatter',          10)
+                self.pub_scan = self.create_publisher(LaserScan, '/scan',             10)
+                self.pub_img  = self.create_publisher(Image,     '/camera/image_raw', 1)
+                self.pub_odom = self.create_publisher(Odometry,  '/odom',             10)
+                self.pub_imu  = self.create_publisher(Imu,            '/imu/data',       10)
+                # Sin publisher de /cmd_vel: el robot real solo lo SUSCRIBE
+                # (evita ciclo de auto-recepción + log spam).
+                self.pub_bat  = self.create_publisher(BatteryState,   '/battery_state',  1)
+                self.pub_diag = self.create_publisher(DiagnosticArray,'/diagnostics',    1)
+                _latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+                self.pub_map  = self.create_publisher(OccupancyGrid,  '/map', _latched)
+                self.pub_pc   = self.create_publisher(PointCloud2,    '/points',           1)
+                if _has_tf2:
+                    self.pub_tf = self.create_publisher(_TFMessage, '/tf', 100)
+
+                # Mapa estático 40×40
+                _map_data = []
+                for _r in range(40):
+                    for _c in range(40):
+                        if _r==0 or _r==39 or _c==0 or _c==39:
+                            _map_data.append(100)
+                        elif (_r-10)**2+(_c-10)**2 < 9:
+                            _map_data.append(100)
+                        elif (_r-28)**2+(_c-30)**2 < 16:
+                            _map_data.append(100)
+                        elif (_r-15)**2+(_c-25)**2 < 4:
+                            _map_data.append(100)
+                        elif _r < 8 and _c > 25:
+                            _map_data.append(-1)
+                        else:
+                            _map_data.append(0)
+                _occ = OccupancyGrid()
+                _occ.header.frame_id      = 'map'
+                _occ.info.resolution      = 0.1
+                _occ.info.width           = 40
+                _occ.info.height          = 40
+                _occ.info.origin.position.x = -2.0
+                _occ.info.origin.position.y = -2.0
+                _occ.info.origin.orientation.w = 1.0
+                _occ.data = _map_data
+                self.pub_map.publish(_occ)
+
+                # Subscriber — objetivo de ros2_inject y ros2_node_spoof
+                self.create_subscription(Twist, '/cmd_vel', self._cmd_cb, 10)
+
+                # Servicios — objetivos de ros2_service_call
+                self.create_service(Trigger, '/robot/e_stop',   self._estop_cb)
+                self.create_service(SetBool, '/robot/set_mode', self._setmode_cb)
+
+                self._i = 0
+                self.create_timer(0.1, self._tick)
+
+            def _cmd_cb(self, msg):
+                self.get_logger().warn(
+                    'INJECT/SPOOF DETECTED cmd_vel linear=%.2f angular=%.2f'
+                    % (msg.linear.x, msg.angular.z))
+
+            def _estop_cb(self, req, res):
+                self.get_logger().warn('E-STOP SERVICE CALLED — emergency stop activated')
+                res.success = True
+                res.message = 'Emergency stop activated'
+                return res
+
+            def _setmode_cb(self, req, res):
+                mode = 'autonomous' if req.data else 'manual'
+                self.set_parameters([Parameter('mode', Parameter.Type.STRING, mode)])
+                res.success = True
+                res.message = 'mode=' + mode
+                return res
+
+            def _tick(self):
+                t = time.time()
+                now = self.get_clock().now().to_msg()
+
+                # --- std_msgs/String ---
+                self.pub_str.publish(
+                    String(data='ROS2 fake_robot tick=%d t=%.1f' % (self._i, t)))
+                # RCTF-S2: credenciales expuestas sin SROS2
+                self.pub_creds.publish(
+                    String(data='token=4SbV?NKdP%J?=2= fleet_ip=192.168.100.50 role=operator'))
+
+                # --- sensor_msgs/LaserScan (5 Hz — cada 2 ticks) ---
+                if self._i % 2 == 0:
+                    scan = LaserScan()
+                    scan.header.stamp    = now
+                    scan.header.frame_id = 'laser_frame'
+                    scan.angle_min       = -math.pi
+                    scan.angle_max       =  math.pi
+                    scan.angle_increment =  math.pi / 180.0
+                    scan.range_min       = 0.1
+                    scan.range_max       = 10.0
+                    ranges = (
+                        2.0
+                        + 0.8 * np.sin(t * 1.5 + _SCAN_INDICES * (math.pi / 45.0))
+                        + 0.3 * np.sin(t * 3.7 + _SCAN_INDICES * (math.pi / 20.0))
+                    )
+                    np.clip(ranges, 0.3, None, out=ranges)
+                    scan.ranges = ranges.astype(np.float32).tolist()
+                    self.pub_scan.publish(scan)
+
+                # --- sensor_msgs/Image (5 Hz — las cámaras ROS reales suelen ir a 5-15 Hz) ---
+                if self._i % 2 == 0:
+                    r = int((math.sin(t * 0.5)       * 0.5 + 0.5) * 255)
+                    g = int((math.sin(t * 0.7 + 1.0) * 0.5 + 0.5) * 255)
+                    b = int((math.sin(t * 0.3 + 2.0) * 0.5 + 0.5) * 255)
+                    _IMG_BUFFER[..., 0] = r
+                    _IMG_BUFFER[..., 1] = g
+                    _IMG_BUFFER[..., 2] = b
+                    img = Image()
+                    img.header.stamp    = now
+                    img.header.frame_id = 'camera_frame'
+                    img.height   = 240
+                    img.width    = 320
+                    img.encoding = 'rgb8'
+                    img.step     = 320 * 3
+                    img.data = _IMG_BUFFER.tobytes()
+                    self.pub_img.publish(img)
+
+                # --- nav_msgs/Odometry ---
+                odom = Odometry()
+                odom.header.stamp       = now
+                odom.header.frame_id    = 'odom'
+                odom.child_frame_id     = 'base_link'
+                odom.pose.pose.position.x = math.cos(t * 0.25) * 3.0
+                odom.pose.pose.position.y = math.sin(t * 0.25) * 3.0
+                odom.twist.twist.linear.x  = 0.3
+                odom.twist.twist.angular.z = 0.1
+                self.pub_odom.publish(odom)
+
+                # --- sensor_msgs/Imu (acelerómetro + giróscopo) ---
+                imu = Imu()
+                imu.header.stamp    = now
+                imu.header.frame_id = 'imu_frame'
+                imu.linear_acceleration.x = math.sin(t * 3.1) * 0.4
+                imu.linear_acceleration.y = math.cos(t * 2.7) * 0.4
+                imu.linear_acceleration.z = 9.81 + math.sin(t * 11.0) * 0.1
+                imu.angular_velocity.x = 0.01 * math.sin(t * 0.9)
+                imu.angular_velocity.y = 0.01 * math.cos(t * 1.1)
+                imu.angular_velocity.z = 0.05 * math.sin(t * 0.7)
+                self.pub_imu.publish(imu)
+
+                # NOTA: NO publicamos en /cmd_vel desde el fake_robot.
+                # En un robot real /cmd_vel solo tiene subscriber (motor controller);
+                # que el propio robot se auto-suscribiera a sus mensajes dispararía
+                # su callback _cmd_cb con get_logger().warn() 10×/s → 64% CPU
+                # constante. El subscriber sigue activo para que ros2_inject pueda
+                # inyectar contra él.
+
+                # --- sensor_msgs/BatteryState ---
+                bat = BatteryState()
+                bat.header.stamp = now
+                bat.voltage    = 12.6 - 0.8 * abs(math.sin(t * 0.02))
+                bat.current    = -0.45 - 0.1 * abs(math.sin(t * 0.1))
+                bat.charge     = 4.2 - 1.4 * abs(math.sin(t * 0.02))
+                bat.capacity   = 5.0
+                bat.percentage = 0.85 - 0.35 * abs(math.sin(t * 0.02))
+                bat.present    = True
+                self.pub_bat.publish(bat)
+
+                # --- diagnostic_msgs/DiagnosticArray ---
+                # Note: ROS2 DiagnosticStatus.level is a byte field — must use bytes([n])
+                diag = DiagnosticArray()
+                diag.header.stamp = now
+                s1 = DiagnosticStatus()
+                s1.level   = bytes([0])
+                s1.name    = '/motor_controller'
+                s1.message = 'All motors nominal'
+                s1.values  = [KeyValue(key='temperature', value='%.1f C' % (35+5*math.sin(t*0.2))),
+                              KeyValue(key='current',     value='%.3f A' % (0.5+0.1*math.sin(t*0.5)))]
+                s2 = DiagnosticStatus()
+                s2.level   = bytes([1]) if bat.percentage < 0.6 else bytes([0])
+                s2.name    = '/battery_monitor'
+                s2.message = 'Low voltage' if bat.percentage < 0.6 else 'Voltage nominal'
+                s2.values  = [KeyValue(key='voltage',    value='%.2f V' % bat.voltage),
+                              KeyValue(key='percentage', value='%.0f %%' % (bat.percentage*100))]
+                s3 = DiagnosticStatus()
+                s3.level   = bytes([2]) if (self._i % 150) < 3 else bytes([0])
+                s3.name    = '/lidar_driver'
+                s3.message = 'Connection timeout' if (self._i % 150) < 3 else 'OK'
+                s3.values  = [KeyValue(key='frequency', value='%.1f Hz' % (10+math.sin(t)*0.3))]
+                diag.status = [s1, s2, s3]
+                self.pub_diag.publish(diag)
+
+                # --- tf2_msgs/TFMessage ---
+                if _has_tf2:
+                    def _mktf(parent, child, tx, ty, tz, qw=1.0, qz=0.0):
+                        ts = TransformStamped()
+                        ts.header.stamp = now
+                        ts.header.frame_id = parent
+                        ts.child_frame_id = child
+                        ts.transform.translation.x = tx
+                        ts.transform.translation.y = ty
+                        ts.transform.translation.z = tz
+                        ts.transform.rotation.w = qw
+                        ts.transform.rotation.z = qz
+                        return ts
+                    yaw = t * 0.25
+                    cq = math.cos(yaw / 2)
+                    sq = math.sin(yaw / 2)
+                    self.pub_tf.publish(_TFMessage(transforms=[
+                        _mktf('map',       'odom',         0.0, 0.0, 0.0),
+                        _mktf('odom',      'base_link',    math.cos(yaw)*3.0, math.sin(yaw)*3.0, 0.0, cq, sq),
+                        _mktf('base_link', 'laser_frame',  0.12, 0.0, 0.18),
+                        _mktf('base_link', 'camera_frame', 0.08, 0.0, 0.28),
+                        _mktf('base_link', 'imu_frame',    0.0,  0.0, 0.05),
+                    ]))
+
+                # --- sensor_msgs/PointCloud2 (vectorizado con numpy, cada 5 ticks ~ 2 Hz) ---
+                if self._i % 5 == 0:
+                    # z fijo por ring; rad oscila por ring; ángulos cambian con t
+                    z_arr = (_PC_RING_IDX - _PC_N_RINGS / 2.0) * 0.06
+                    rad_arr = 1.5 + 0.4 * np.sin(t * 0.6 + _PC_RING_IDX * 0.3)
+                    a_arr = _PC_ANGLE_IDX + t * 0.2
+                    _PC_BUFFER['x'] = rad_arr * np.cos(a_arr)
+                    _PC_BUFFER['y'] = rad_arr * np.sin(a_arr)
+                    _PC_BUFFER['z'] = z_arr
+                    _PC_BUFFER['intensity'] = 0.5 + 0.5 * np.sin(a_arr * 3 + t)
+                    pc = PointCloud2()
+                    pc.header.stamp = now
+                    pc.header.frame_id = 'base_link'
+                    pc.fields = [
+                        PointField(name='x',         offset=0,  datatype=PointField.FLOAT32, count=1),
+                        PointField(name='y',         offset=4,  datatype=PointField.FLOAT32, count=1),
+                        PointField(name='z',         offset=8,  datatype=PointField.FLOAT32, count=1),
+                        PointField(name='intensity', offset=12, datatype=PointField.FLOAT32, count=1),
+                    ]
+                    pc.is_bigendian = False
+                    pc.point_step = 16
+                    pc.height = 1
+                    pc.width = _PC_N_RINGS * _PC_N_PER_RING
+                    pc.row_step = pc.point_step * pc.width
+                    pc.data = _PC_BUFFER.tobytes()
+                    pc.is_dense = True
+                    self.pub_pc.publish(pc)
+
+                self._i += 1
+
+        rclpy.init()
+        node = FakeRobot()
+        rclpy.spin(node)
+        rclpy.shutdown()
+        PYEOF
+
+  # ─────────────────────── ROS 2 Lifecycle + Action server ────────────────────
+  # Necesario para probar: ros2_lifecycle_kill, ros2_action_hijack, ros2_action_enum
+
+  ros2-lifecycle-action:
+    # Imagen pre-baked con example-interfaces — evita apt-get runtime (10s extra).
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends ros-humble-example-interfaces \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.21
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=0
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+      - ROS_LOCALHOST_ONLY=0
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        python3 - <<'PYEOF'
+        import math, time, threading
+        import rclpy
+        from rclpy.node import Node
+        from rclpy.action import ActionServer, CancelResponse, GoalResponse
+        from rclpy.lifecycle import LifecycleNode, TransitionCallbackReturn
+        from rclpy.lifecycle import State
+        from rclpy.parameter import Parameter
+        from std_msgs.msg import String
+        from geometry_msgs.msg import PoseStamped, Pose, Point, Quaternion
+
+        # Importar nav2_msgs si está disponible, si no usar example_interfaces
+        try:
+            from nav2_msgs.action import NavigateToPose
+            _action_type = NavigateToPose
+            _action_name = '/navigate_to_pose'
+            _has_nav2 = True
+        except ImportError:
+            try:
+                from example_interfaces.action import Fibonacci
+                _action_type = Fibonacci
+                _action_name = '/fake_fibonacci'
+                _has_nav2 = False
+            except ImportError:
+                _action_type = None
+                _action_name = None
+                _has_nav2 = False
+
+        # ─── Lifecycle node: simula map_server de Nav2 ───────────────────────
+        class FakeMapServer(LifecycleNode):
+            def __init__(self):
+                super().__init__('map_server')
+                self.declare_parameter('map_file', '/maps/office.yaml')
+                self.declare_parameter('resolution', 0.05)
+                self.get_logger().info('FakeMapServer created (unconfigured)')
+
+            def on_configure(self, state):
+                self.get_logger().info('map_server: configuring')
+                self._pub = self.create_lifecycle_publisher(String, '/map_status', 10)
+                return TransitionCallbackReturn.SUCCESS
+
+            def on_activate(self, state):
+                self.get_logger().info('map_server: activating')
+                return TransitionCallbackReturn.SUCCESS
+
+            def on_deactivate(self, state):
+                self.get_logger().warn('map_server: DEACTIVATED — lifecycle_kill attack successful!')
+                return TransitionCallbackReturn.SUCCESS
+
+            def on_cleanup(self, state):
+                self.get_logger().warn('map_server: CLEANUP called')
+                return TransitionCallbackReturn.SUCCESS
+
+            def on_shutdown(self, state):
+                self.get_logger().warn('map_server: SHUTDOWN called')
+                return TransitionCallbackReturn.SUCCESS
+
+            def on_error(self, state):
+                return TransitionCallbackReturn.SUCCESS
+
+        # ─── Action server: simula navigator ─────────────────────────────────
+        class FakeNavigator(Node):
+            def __init__(self):
+                super().__init__('fake_navigator')
+                self.declare_parameter('speed_limit', 0.5)
+                self.declare_parameter('planner', 'NavFn')
+                self.declare_parameter('controller', 'DWB')
+                self._goal_count = 0
+
+                # Si nav2_msgs no está disponible, usar std_msgs publisher como fallback
+                if _action_type is not None:
+                    self._action_server = ActionServer(
+                        self,
+                        _action_type,
+                        _action_name,
+                        execute_callback=self._execute_cb,
+                        goal_callback=self._goal_cb,
+                        cancel_callback=self._cancel_cb,
+                    )
+                    self.get_logger().info(f'FakeNavigator: action server {_action_name} activo')
+                else:
+                    self.get_logger().warn('Sin action type disponible — action server no iniciado')
+                    self.create_timer(2.0, lambda: self.get_logger().info('Fake nav tick'))
+
+            def _goal_cb(self, goal_request):
+                self.get_logger().warn(
+                    f'ACTION HIJACK RECEIVED: goal #{self._goal_count} recibido!'
+                )
+                return GoalResponse.ACCEPT
+
+            def _cancel_cb(self, goal_handle):
+                self.get_logger().warn('ACTION HIJACK: goal cancelado por cliente externo!')
+                return CancelResponse.ACCEPT
+
+            async def _execute_cb(self, goal_handle):
+                import asyncio
+                self._goal_count += 1
+                self.get_logger().warn(f'Ejecutando goal #{self._goal_count}')
+                # Simular ejecución de 5 segundos
+                for step in range(5):
+                    if goal_handle.is_cancel_requested:
+                        goal_handle.canceled()
+                        self.get_logger().warn('Goal cancelado durante ejecución!')
+                        return _action_type.Result()
+                    await asyncio.sleep(1.0)
+                goal_handle.succeed()
+                self.get_logger().info('Goal completado')
+                return _action_type.Result()
+
+        rclpy.init()
+        executor = rclpy.executors.MultiThreadedExecutor()
+
+        # Crear y configurar el lifecycle node hasta estado ACTIVE
+        map_server = FakeMapServer()
+        navigator = FakeNavigator()
+
+        executor.add_node(map_server)
+        executor.add_node(navigator)
+
+        # Activar el lifecycle node programáticamente. La state machine de
+        # ROS 2 lifecycle exige pasar por `configure` antes de `activate`:
+        #   unconfigured → CONFIGURE → inactive → ACTIVATE → active
+        # Sin el configure, trigger_activate falla con
+        # "No transition matching 3 found for current state unconfigured"
+        # y el nodo queda inservible para ros2_lifecycle_kill.
+        def _activate_lifecycle():
+            time.sleep(2.0)
+            try:
+                map_server.trigger_configure()
+                time.sleep(0.5)
+                map_server.trigger_activate()
+                map_server.get_logger().info('map_server activado y listo para lifecycle_kill attack')
+            except Exception as e:
+                map_server.get_logger().warn(f'No se pudo activar: {e}')
+
+        threading.Thread(target=_activate_lifecycle, daemon=True).start()
+
+        try:
+            executor.spin()
+        finally:
+            map_server.destroy_node()
+            navigator.destroy_node()
+            rclpy.shutdown()
+        PYEOF
+
+  # ─────────────────── ROS 1 con parámetros sensibles ──────────────────────────
+  # Para probar ros1_param_dump — parámetros extra con IPs y credenciales fake
+
+  ros1-extended-params:
+    image: ros:noetic-ros-base
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.12
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_HOSTNAME=172.28.0.12
+      - ROS_IP=172.28.0.12
+      - ROS_MASTER_URI=http://172.28.0.10:11311
+    depends_on:
+      ros1-master:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/noetic/setup.bash
+        python3 - <<'PYEOF'
+        import rospy
+        import time
+
+        rospy.init_node('extended_params_node', anonymous=False)
+
+        # Parámetros normales
+        rospy.set_param('/robot/serial_port',   '/dev/ttyUSB0')
+        rospy.set_param('/robot/baud_rate',     115200)
+        rospy.set_param('/robot/firmware',      '2.3.1')
+
+        # Parámetros con datos sensibles (fake, para demostración)
+        rospy.set_param('/robot/cloud_api_key',     'FAKE_API_KEY_12345_FOR_DEMO')
+        rospy.set_param('/robot/fleet_server_ip',   '192.168.100.50')
+        rospy.set_param('/robot/dashboard_password', 'FAKE_PASS_DEMO')
+        rospy.set_param('/network/mqtt_broker',     'mqtt://192.168.100.20:1883')
+        rospy.set_param('/network/ssh_host',        '192.168.100.10')
+        rospy.set_param('/nav/map_file',            '/home/robot/maps/warehouse_2024.yaml')
+        rospy.set_param('/nav/max_vel',             1.2)
+        rospy.set_param('/nav/planner',             'navfn')
+
+        rospy.logwarn('Extended params node: %d parámetros sensibles publicados (DEMO)',
+                      len(rospy.get_param_names()))
+
+        rate = rospy.Rate(0.2)  # 0.2 Hz — solo mantiene el nodo vivo
+        while not rospy.is_shutdown():
+            rate.sleep()
+        PYEOF

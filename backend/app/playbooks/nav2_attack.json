@@ -1,0 +1,11 @@
+{
+  "id": "nav2_attack",
+  "name": "Nav2 attack sequence (ROS 2)",
+  "ros_version": "2",
+  "description": "Focuses on the navigation stack: reconnaissance → navigation-goal attack → Nav2 lifecycle-node shutdown.",
+  "steps": [
+    {"module": "ros2_recon",         "params": {}, "condition": "always"},
+    {"module": "ros_nav_attack",     "params": {"attack_mode": "goal_flood"}, "condition": "always"},
+    {"module": "ros2_lifecycle_kill","params": {}, "condition": "always"}
+  ]
+}

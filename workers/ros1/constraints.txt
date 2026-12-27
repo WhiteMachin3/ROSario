@@ -1,0 +1,26 @@
+# Python 3.8 / ROS Noetic: complete pip-installed worker dependency set.
+# Keep in sync with requirements.txt; system ROS packages come from apt.
+amqp==5.3.1
+annotated-types==0.7.0
+async-timeout==5.0.1
+backports.zoneinfo==0.2.1
+billiard==4.2.4
+celery==5.3.6
+click==8.1.8
+click-didyoumean==0.3.1
+click-plugins==1.1.1.2
+click-repl==0.3.0
+kombu==5.5.4
+numpy==1.24.4
+packaging==26.2
+opencv-python-headless==5.1.0.95
+prompt_toolkit==3.0.52
+pydantic==2.10.6
+pydantic_core==2.27.2
+python-dateutil==3.0.0
+redis==5.0.1
+scapy==2.7.0
+typing_extensions==4.13.2
+tzdata==2026.6
+vine==5.1.0
+wcwidth==0.8.5

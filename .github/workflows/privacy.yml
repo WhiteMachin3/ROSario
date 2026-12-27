@@ -1,0 +1,21 @@
+name: Repository privacy
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  private-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reject tracked files covered by the repository exclusions
+        run: |
+          git ls-files --cached --ignored --exclude-from=.gitignore -z > "$RUNNER_TEMP/ignored"
+          if test -s "$RUNNER_TEMP/ignored"; then
+            echo "Tracked files match .gitignore. Check locally with git ls-files -ci --exclude-from=.gitignore."
+            exit 1
+          fi

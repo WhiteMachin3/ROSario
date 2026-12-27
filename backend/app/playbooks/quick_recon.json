@@ -1,0 +1,12 @@
+{
+  "id": "quick_recon",
+  "name": "Quick reconnaissance (ROS 2)",
+  "ros_version": "2",
+  "description": "Discover and enumerate the robot without changing its state: graph, parameters, SROS2 posture and misconfigurations.",
+  "steps": [
+    {"module": "ros2_discover",   "params": {}, "condition": "always"},
+    {"module": "ros2_recon",      "params": {}, "condition": "always"},
+    {"module": "ros2_param_dump", "params": {}, "condition": "always"},
+    {"module": "ros_config_audit","params": {}, "condition": "always"}
+  ]
+}
