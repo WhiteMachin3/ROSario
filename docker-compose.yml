@@ -1,0 +1,247 @@
+# ROSario stack — local production deployment
+#
+# Network layout:
+#   redis, backend, and frontend on the "rosario_net" bridge (fixed subnet
+#   172.30.0.0/24 with static IPs — the backend needs to know the
+#   frontend IP for FORWARDED_ALLOW_IPS; see the backend service).
+#   ros1/ros2 workers use `network_mode: host` (required for sniffing and DDS).
+#
+# Restart policy `unless-stopped` on all services: a crashed service restarts,
+# but a manual `docker compose stop` keeps it stopped.
+#
+# Rotating logs: each container writes JSON logs, max 10 MB × 3 files,
+# preventing a noisy sniffer from filling the host disk.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  # Fixed subnet (instead of Docker’s default bridge with a random subnet):
+  # the backend needs the frontend’s exact IP to trust its X-Forwarded-For
+  # (see FORWARDED_ALLOW_IPS below) — uvicorn 0.29 accepts only literal IPs,
+  # not CIDRs, in --forwarded-allow-ips, so the frontend IP must remain stable
+  # between restarts (`ipv4_address` is fixed) instead of depending on startup order.
+  rosario_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+services:
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      rosario_net:
+        ipv4_address: 172.30.0.2
+    volumes:
+      - redis_data:/data
+    # Empty REDIS_PASSWORD (default without .env) → --requirepass "" means no auth,
+    # as before. Workers use network_mode: host, so Redis on
+    # 127.0.0.1:6379 is reachable from any host process, not only from
+    # the stack containers — requirepass closes that path.
+    # maxmemory/maxmemory-policy: the same instance multiplexes the Celery broker
+    # (db 0) and logs/activity/topic streaming (db 1; see REDIS_LOGS_URL below).
+    # Without a limit, a log flood could fill Redis; `noeviction` prefers a clean
+    # failure of a log LPUSH (caught by LogEmitter’s try/except) over evicting task
+    # queue keys. 200 MB is within the container’s 256 MB limit.
+    command: ["redis-server", "--save", "", "--loglevel", "warning",
+              "--requirepass", "${REDIS_PASSWORD:-}",
+              "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"${REDIS_PASSWORD:-}\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      # Accessible only on the local machine (not exposed to the LAN) — since
+      # T4: the backend requires an operator session, but remains on localhost
+      # to reduce exposure; the frontend is the only authenticated entry point.
+      - "127.0.0.1:8000:8000"
+    networks:
+      rosario_net:
+        ipv4_address: 172.30.0.3
+    environment:
+      # uvicorn --forwarded-allow-ips (see Dockerfile/entrypoint.sh): previously
+      # "*" trusted X-Forwarded-For from ANYONE who could reach the
+      # backend (including other host processes and workers, which
+      # share loopback through network_mode: host), breaking IP attribution in
+      # rate limiting, login lockout, and the audit trail. Now
+      # requests are trusted only from the frontend’s static IP (the only legitimate proxy).
+      - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-172.30.0.4}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
+      # DB 1, separate from the Celery broker: per-session logs,
+      # global activity and Topic Inspector streaming.
+      - REDIS_LOGS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/1
+      - DATABASE_URL=sqlite:////data/rosario.db
+      - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
+      - ARTIFACT_RETENTION_DAYS=${ARTIFACT_RETENTION_DAYS:-14}
+      - ARTIFACT_TOTAL_CAP_MB=${ARTIFACT_TOTAL_CAP_MB:-5000}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      - STALE_SESSION_SECONDS=${STALE_SESSION_SECONDS:-600}
+      # T4: default operator password — override it in .env. It stops applying
+      # as soon as it is changed in the UI (Admin > Security).
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-rosario}
+      # D3: CSV list of networks allowed for scans/audits, e.g.
+      # "172.28.0.0/24,192.168.1.0/24". Empty (default) = unrestricted.
+      - ROSARIO_ALLOWED_NETWORKS=${ROSARIO_ALLOWED_NETWORKS:-}
+      # F9: public frontend URL used in webhook notification links.
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      - PCAPS_DIR=/data/pcaps
+      - BAGS_DIR=/data/bags
+    volumes:
+      - app_data:/data
+      # Volume shared with workers for PCAPs captured during audits.
+      - pcaps_data:/data/pcaps
+      # Volume shared for rosbags generated by ros{1,2}_bag_steal.
+      - bags_data:/data/bags
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # /health/deep checks Redis + DB + workers, not just whether the process is alive.
+      # If workers or Redis go down, the backend becomes unhealthy and Docker reports it.
+      # Generous start_period: workers need ~20–30s to register their queues.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health/deep"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      # T4: the only entry point exposed to the LAN (not just localhost);
+      # the backend remains on 127.0.0.1 (above), unreachable directly, so remote
+      # hosts connect through this service, behind TLS + login.
+      # High ports by default to avoid conflicts with an existing 80/443 on the
+      # host; set FRONTEND_HTTPS_PORT/FRONTEND_HTTP_PORT in .env to use
+      # the standard ports.
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_HTTPS_PORT:-8443}:443"
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_HTTP_PORT:-8080}:80"
+    networks:
+      # Static IP: the backend trusts this address as the legitimate source of
+      # X-Forwarded-For (see FORWARDED_ALLOW_IPS in the backend service).
+      rosario_net:
+        ipv4_address: 172.30.0.4
+    environment:
+      # Nginx needs the published port to build the redirect from HTTP.
+      - FRONTEND_HTTPS_PORT=${FRONTEND_HTTPS_PORT:-8443}
+      # Host LAN IP (see .env.example) to include in the self-signed TLS certificate
+      # SAN — without it, a client connecting by IP (e.g. a mobile device) also gets
+      # a "name mismatch" warning.
+      - LAN_IP=${LAN_IP:-}
+    volumes:
+      # Self-signed TLS certificate: persists across `--build` so it does not
+      # invalidate the trust exception already accepted in the browser.
+      - nginx_certs:/etc/nginx/certs
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  worker-ros2:
+    build:
+      context: ./workers
+      dockerfile: ros2/Dockerfile
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@127.0.0.1:6379/0
+      - REDIS_LOGS_URL=redis://:${REDIS_PASSWORD:-}@127.0.0.1:6379/1
+      - CELERY_QUEUES=ros2,default
+      - CELERY_CONCURRENCY=${WORKER_ROS2_CONCURRENCY:-4}
+      - CELERY_LOGLEVEL=${CELERY_LOGLEVEL:-info}
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+      - PCAPS_DIR=/data/pcaps
+      - BAGS_DIR=/data/bags
+      - LOG_HISTORY_MAX=${LOG_HISTORY_MAX:-5000}
+      - LOG_HISTORY_TTL_HOURS=${LOG_HISTORY_TTL_HOURS:-168}
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+      - pcaps_data:/data/pcaps
+      - bags_data:/data/bags
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    depends_on:
+      redis:
+        condition: service_healthy
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  worker-ros1:
+    build:
+      context: ./workers
+      dockerfile: ros1/Dockerfile
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@127.0.0.1:6379/0
+      - REDIS_LOGS_URL=redis://:${REDIS_PASSWORD:-}@127.0.0.1:6379/1
+      - CELERY_QUEUES=ros1,default
+      - CELERY_CONCURRENCY=${WORKER_ROS1_CONCURRENCY:-8}
+      - CELERY_LOGLEVEL=${CELERY_LOGLEVEL:-info}
+      - PCAPS_DIR=/data/pcaps
+      - BAGS_DIR=/data/bags
+      - LOG_HISTORY_MAX=${LOG_HISTORY_MAX:-5000}
+      - LOG_HISTORY_TTL_HOURS=${LOG_HISTORY_TTL_HOURS:-168}
+    volumes:
+      - pcaps_data:/data/pcaps
+      - bags_data:/data/bags
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    depends_on:
+      redis:
+        condition: service_healthy
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+volumes:
+  redis_data:
+  app_data:
+  pcaps_data:  # PCAPs per AuditSession, shared between workers and backend
+  bags_data:   # rosbags generated by ros{1,2}_bag_steal
+  nginx_certs: # frontend self-signed TLS certificate

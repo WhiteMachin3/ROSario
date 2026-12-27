@@ -1,0 +1,422 @@
+# docker-compose.lab.yml — targets extendidos del laboratorio de validación.
+#
+# Complementa (NO reemplaza) docker-compose.test.yml: la red `rostest` y los 5
+# targets base se definen allí. Levantar SIEMPRE junto a test.yml, p. ej.:
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.lab.yml up -d
+#
+# Targets elegidos para validar clock_attack, node_kill, log_exfil y el caso
+# zombie, y para cubrir el único módulo sin target dedicado (rosbridge_probe):
+#   172.28.0.22  ros2-rosbridge-bot   → ros2_rosbridge_probe (HIGH)
+#   172.28.0.25  ros2-simtime-bot     → ros_clock_attack (use_sim_time=true → CRITICAL), domain 42
+#   172.28.0.13  ros1-zombie-bot      → ros1_node_kill (kill real) + detección zombie + log_exfil (secreto en /rosout)
+
+services:
+
+  # ── rosbridge_websocket :9090 — target de ros2_rosbridge_probe ──────────────
+  ros2-rosbridge-bot:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends \
+              ros-humble-rosbridge-suite ros-humble-demo-nodes-py \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.22
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=0
+      - ROS_LOCALHOST_ONLY=0
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        ros2 run demo_nodes_py talker &
+        # call_services_in_new_thread:=true + timeout finito → rosbridge responde sin
+        # bloquear el hilo principal (el default 0.0/false se cuelga en servicios sin
+        # proveedor, p. ej. /rosauth/authenticate; config realista de un robot).
+        exec ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
+          call_services_in_new_thread:=true default_call_service_timeout:=5.0
+
+  # ── use_sim_time=true + suscriptor de /clock (domain 42) ─────────────────────
+  ros2-simtime-bot:
+    image: ros:humble-ros-base
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.25
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=42          # dominio no estándar: diana de ros2_dark_domain
+      - ROS_LOCALHOST_ONLY=0
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        python3 - <<'PYEOF'
+        import rclpy
+        from rclpy.node import Node
+        from rclpy.parameter import Parameter
+        from rosgraph_msgs.msg import Clock
+        class SimTimeBot(Node):
+            def __init__(self):
+                super().__init__('controller', parameter_overrides=[
+                    Parameter('use_sim_time', Parameter.Type.BOOL, True)])  # vulnerable
+                self._t = 0.0
+                self.create_subscription(Clock, '/clock', self._clk, 10)
+                self.get_logger().info('controller con use_sim_time=true escuchando /clock')
+            def _clk(self, m):
+                t = m.clock.sec + m.clock.nanosec * 1e-9
+                if abs(t - self._t) > 100 or t < self._t:
+                    self.get_logger().error('CLOCK ATTACK: salto temporal a t=%.1f' % t)
+                self._t = t
+        rclpy.init(); rclpy.spin(SimTimeBot()); rclpy.shutdown()
+        PYEOF
+
+  # ── Nodo killable + misconfig + secreto en /rosout + señuelo SSRF ───────────
+  ros1-zombie-bot:
+    image: ros:noetic-ros-base
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.13
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    # ROS_IP fijado → el nodo es ALCANZABLE: node_kill puede terminarlo de verdad
+    # y log_exfil recibe sus logs de /rosout. La detección zombie se valida como
+    # test transitorio (detener el contenedor con el nodo aún registrado →
+    # ros1_recon lo marca is_zombie), no en estado estable.
+    environment:
+      - ROS_MASTER_URI=http://172.28.0.10:11311
+      - ROS_IP=172.28.0.13
+    depends_on:
+      ros1-master:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/noetic/setup.bash
+        python3 - <<'PYEOF'
+        import rospy, http.server, threading, time
+        # Señuelo HTTP interno: diana de ros1_xml_ssrf (callback del master).
+        def _decoy():
+            http.server.HTTPServer(('0.0.0.0', 8086),
+                http.server.BaseHTTPRequestHandler).serve_forever()
+        threading.Thread(target=_decoy, daemon=True).start()
+        rospy.init_node('killable_node', anonymous=False)   # diana de node_kill
+        # Misconfig namespaced (diana de config_audit) — NO tocamos /use_sim_time
+        # global para no contaminar el master compartido ni romper rospy.Rate de
+        # otros nodos del lab.
+        rospy.set_param('/killable_node/insecure_listen_addr', '0.0.0.0')
+        # Logger periódico con un secreto → diana de ros_log_exfil sobre /rosout.
+        # Usa time.sleep (wall-clock), NO rospy.Rate (que se bloquearía si algún
+        # nodo activa sim-time sin publicar /clock).
+        def _logsecret():
+            while not rospy.is_shutdown():
+                rospy.loginfo('config loaded: api_key=AKIAIOSFODNN7EXAMPLE token=ghp_FAKEdeadbeef0123')
+                time.sleep(3)
+        threading.Thread(target=_logsecret, daemon=True).start()
+        rospy.loginfo('killable_node vivo (PID killeable via XML-RPC shutdown())')
+        rospy.spin()
+        PYEOF
+
+  # ── SROS2 Permissive — caso positivo de secure_probe / ros2_sros2_bypass ────
+  ros2-sros2-permissive:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends \
+              ros-humble-demo-nodes-py ros-humble-sros2 \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.23
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=0
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_SECURITY_ENABLE=true
+      - ROS_SECURITY_STRATEGY=Permissive    # no garantiza admisión de participantes sin cert en esta topología
+      - ROS_SECURITY_KEYSTORE=/keystore
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        ros2 security create_keystore /keystore
+        ros2 security create_enclave /keystore /talker_listener/talker
+        exec ros2 run demo_nodes_py talker --ros-args --enclave /talker_listener/talker
+
+  # ── SROS2 Enforce en dominio aislado — caso NEGATIVO de bypass ──────────────
+  ros2-secure-enforce:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends \
+              ros-humble-demo-nodes-py ros-humble-sros2 \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.26
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=26
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_SECURITY_ENABLE=true
+      - ROS_SECURITY_STRATEGY=Enforce       # rechaza participantes sin cert
+      - ROS_SECURITY_KEYSTORE=/keystore
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        ros2 security create_keystore /keystore
+        ros2 security create_enclave /keystore /talker_listener/talker
+        exec ros2 run demo_nodes_py talker --ros-args --enclave /talker_listener/talker
+
+  # ── Nav2 realista — action /navigate_to_pose + /cmd_vel (action_enum/hijack) ─
+  ros2-nav2-bot:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends \
+              ros-humble-nav2-msgs ros-humble-nav2-util python3-numpy \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.24
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=0
+      - ROS_LOCALHOST_ONLY=0
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        python3 - <<'PYEOF'
+        import rclpy
+        from rclpy.node import Node
+        from rclpy.action import ActionServer
+        from nav2_msgs.action import NavigateToPose
+        from geometry_msgs.msg import Twist
+        class Nav2Bot(Node):
+            def __init__(self):
+                super().__init__('bt_navigator')          # nombre realista de Nav2
+                self.declare_parameter('max_vel_x', 0.5)   # use_sim_time lo auto-declara rclpy
+                self.create_subscription(Twist, '/cmd_vel', self._cmd, 10)
+                self._srv = ActionServer(self, NavigateToPose, '/navigate_to_pose', self._exec)
+                self.get_logger().info('bt_navigator listo: /navigate_to_pose activo')
+            def _cmd(self, m):
+                self.get_logger().warn('NAV cmd_vel x=%.2f wz=%.2f' % (m.linear.x, m.angular.z))
+            async def _exec(self, gh):
+                self.get_logger().warn('NAV GOAL recibido: %r' % gh.request.pose.pose.position)
+                gh.succeed(); return NavigateToPose.Result()
+        rclpy.init(); rclpy.spin(Nav2Bot()); rclpy.shutdown()
+        PYEOF
+
+  # ── Dominio ABIERTO sin SROS2 (domain 27) — caso POSITIVO de
+  #     ros2_sros2_bypass: un participante sin credenciales se une y recibe → no
+  #     hay enforcement de autenticación. Un SROS2 con governance permissive no
+  #     sirve para este caso: en esta topología worker-host↔bridge, FastDDS no
+  #     admite de forma fiable al participante no autenticado ni con
+  #     allow_unauthenticated_participants=true; el dominio abierto es el positivo
+  #     reproducible.
+  ros2-sros2-open:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends \
+              ros-humble-demo-nodes-py \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.27
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=27
+      - ROS_LOCALHOST_ONLY=0
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        exec ros2 run demo_nodes_py talker
+
+  # ── SROS2 enforce default (deniega no autenticados) en su propio domain (28)
+  #     — caso NEGATIVO de ros2_sros2_bypass. El bypass debe FALLAR.
+  ros2-secure-isolated:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ros:humble-ros-base
+        RUN apt-get update -qq && \
+            apt-get install -y --no-install-recommends \
+              ros-humble-demo-nodes-py ros-humble-sros2 \
+            && rm -rf /var/lib/apt/lists/*
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.28
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Límite por sim: impide que un robot bajo carga (flood DDS/topic) agote
+          # la RAM del host. Docker hace cgroup-OOM del contenedor, no del host.
+          memory: 512M
+    environment:
+      - ROS_DOMAIN_ID=28
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_SECURITY_ENABLE=true
+      - ROS_SECURITY_STRATEGY=Enforce
+      - ROS_SECURITY_KEYSTORE=/keystore
+      - FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+    volumes:
+      - ./fastdds_udp_only.xml:/opt/ros2/fastdds_udp_only.xml:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        source /opt/ros/humble/setup.bash
+        ros2 security create_keystore /keystore
+        ros2 security create_enclave /keystore /talker_listener/talker
+        exec ros2 run demo_nodes_py talker --ros-args --enclave /talker_listener/talker
+
+  # ── Objetivos NEGATIVOS no-ROS (172.28.0.30-32) ──────────────────────────
+  # Hosts sin ROS, con un puerto abierto para que el scan los registre como
+  # objetivos. Amplían la muestra negativa (medición de falsos positivos): un
+  # módulo de reconocimiento ROS lanzado contra ellos NO debe reportar hallazgo.
+  neg-http:
+    image: nginx:alpine
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.30
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  neg-redis:
+    image: redis:alpine
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.31
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  neg-httpd:
+    image: httpd:alpine
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.32
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  neg-postgres:
+    image: postgres:16-alpine
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.33
+    restart: unless-stopped
+    environment:
+      - POSTGRES_PASSWORD=neg
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  neg-memcached:
+    image: memcached:alpine
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.34
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  neg-pyhttp:
+    image: python:3.12-alpine
+    networks:
+      rostest:
+        ipv4_address: 172.28.0.35
+    restart: unless-stopped
+    command: ["python", "-m", "http.server", "8000"]
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+# La red `rostest` la define docker-compose.test.yml (con `name: rostest` y su
+# subred/driver_opts). Este fichero solo la referencia; pásalos siempre juntos.
+

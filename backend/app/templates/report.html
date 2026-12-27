@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<style>
+  @page {
+    size: A4;
+    margin: 2cm 1.8cm 2cm 1.8cm;
+    @bottom-center {
+      content: "ROSario · {{ labels.report }} · {{ labels.page }} " counter(page) " {{ labels.of }} " counter(pages);
+      font-size: 8pt; color: #888;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "DejaVu Sans", sans-serif; color: #1f2933; font-size: 10pt; line-height: 1.45; }
+  h1, h2, h3 { color: #0b3d5c; margin: 0 0 .3em 0; }
+  h1 { font-size: 22pt; }
+  h2 { font-size: 14pt; margin-top: 1.4em; border-bottom: 2px solid #e2e8f0; padding-bottom: .2em; }
+  h3 { font-size: 11pt; }
+  code, pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; }
+  pre { background: #f5f7fa; border: 1px solid #e2e8f0; border-radius: 4px; padding: .6em .8em;
+        white-space: pre-wrap; word-break: break-word; }
+
+  /* ── Cover ── */
+  .cover { border-bottom: 3px solid #0b3d5c; padding-bottom: 1em; margin-bottom: 1.2em; }
+  .brand { font-size: 26pt; font-weight: bold; color: #0b3d5c; letter-spacing: .5px; }
+  .brand .sub { font-size: 9pt; font-weight: normal; color: #64748b; display: block; }
+  .meta { margin-top: 1em; width: 100%; border-collapse: collapse; }
+  .meta td { padding: .25em .4em; font-size: 9.5pt; }
+  .meta td.k { color: #64748b; width: 30%; }
+  .meta td.v { font-family: "DejaVu Sans Mono", monospace; color: #1f2933; }
+
+  /* ── Severity badges ── */
+  .badge { display: inline-block; padding: .12em .6em; border-radius: 3px; font-size: 8.5pt;
+           font-weight: bold; text-transform: uppercase; color: #fff; }
+  .badge.sev-critical { background: #b91c1c; }
+  .badge.sev-high     { background: #c2410c; }
+  .badge.sev-medium   { background: #b45309; }
+  .badge.sev-low      { background: #1d4ed8; }
+  .badge.sev-info     { background: #475569; }
+
+  /* ── Findings ── */
+  .finding { border: 1px solid #e2e8f0; border-left: 4px solid #94a3b8; border-radius: 4px;
+             padding: .7em .9em; margin-bottom: .8em; page-break-inside: avoid; }
+  .finding.sev-critical { border-left-color: #b91c1c; }
+  .finding.sev-high     { border-left-color: #c2410c; }
+  .finding.sev-medium   { border-left-color: #b45309; }
+  .finding.sev-low      { border-left-color: #1d4ed8; }
+  .finding.sev-info     { border-left-color: #475569; }
+  .finding .ftitle { font-weight: bold; font-size: 10.5pt; color: #0b3d5c; }
+  .finding .desc { margin: .4em 0; }
+  .label { font-size: 8pt; color: #64748b; text-transform: uppercase; letter-spacing: .04em;
+           margin-top: .5em; }
+  .tag { display: inline-block; background: #eef2f7; border: 1px solid #d8e0ea; border-radius: 3px;
+         padding: .05em .4em; font-size: 8pt; font-family: "DejaVu Sans Mono", monospace; margin-right: .3em; }
+  .rem { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: .5em .7em; margin-top: .5em; }
+  .rem ul { margin: .3em 0 0 1.1em; padding: 0; }
+  .rem li { margin-bottom: .15em; }
+  .muted { color: #94a3b8; font-style: italic; }
+</style>
+</head>
+<body>
+
+  <div class="cover">
+    <div class="brand">ROSario<span class="sub">Robot Operating System Adversarial Research Toolkit · {{ labels.report }}</span></div>
+    <table class="meta">
+      <tr><td class="k">{{ labels.module }}</td><td class="v">{{ r.module_name }}</td></tr>
+      <tr><td class="k">{{ labels.target }}</td><td class="v">{{ r.target_ip or r.target_id or "—" }}</td></tr>
+      <tr><td class="k">{{ labels.overall }}</td><td class="v"><span class="badge sev-{{ r.severity }}">{{ severity_label(r.severity, labels) }}</span></td></tr>
+      <tr><td class="k">{{ labels.result }}</td><td class="v">{{ labels.success if r.success else labels.failure }}</td></tr>
+      <tr><td class="k">{{ labels.date }}</td><td class="v">{{ created }}</td></tr>
+      <tr><td class="k">{{ labels.report_id }}</td><td class="v">{{ r.id }}</td></tr>
+    </table>
+  </div>
+
+  {% if r.executive_summary %}
+  <h2>{{ labels.executive }}</h2>
+  <p>{{ r.executive_summary }}</p>
+  {% endif %}
+
+  <h2>{{ labels.technical }}</h2>
+  <p>{{ r.summary or labels.no_summary }}</p>
+  {% if r.error_message %}<p class="muted">Error: {{ r.error_message }}</p>{% endif %}
+
+  <h2>{{ labels.findings }} ({{ r.findings|length }})</h2>
+  {% if not r.findings %}
+    <p class="muted">{{ labels.no_findings }}</p>
+  {% endif %}
+  {% for f in r.findings %}
+    {% set sev = f.severity or "info" %}
+    <div class="finding sev-{{ sev }}">
+      <div><span class="badge sev-{{ sev }}">{{ severity_label(sev, labels) }}</span>
+        <span class="ftitle">{{ f.title }}</span></div>
+      {% if f.description %}<div class="desc">{{ f.description }}</div>{% endif %}
+      {% if f.evidence %}
+        <div class="label">{{ labels.evidence }}</div>
+        <pre>{{ f.evidence }}</pre>
+      {% endif %}
+      {% if f.confidence %}<div class="label">{{ labels.confidence }}: <span class="tag">{{ f.confidence }}</span></div>{% endif %}
+      {% if f.mitre_techniques %}
+        <div class="label">MITRE ATT&amp;CK</div>
+        {% for t in f.mitre_techniques %}<span class="tag">{{ t }}</span>{% endfor %}
+      {% endif %}
+      {% if f.cvss_score %}
+        <div class="label">CVSS</div>
+        <span class="tag">{{ f.cvss_score }}</span> <span class="tag">{{ f.cvss_vector }}</span>
+      {% endif %}
+      {% if f.remediation %}
+        <div class="rem">
+          <strong>{{ labels.mitigation }}: {{ f.remediation.title }}</strong>
+          {% if f.remediation.steps %}
+            <ul>{% for s in f.remediation.steps %}<li>{{ s }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  {% if r.raw_output %}
+    <h2>{{ labels.raw }}</h2>
+    <pre>{{ r.raw_output }}</pre>
+  {% endif %}
+
+</body>
+</html>

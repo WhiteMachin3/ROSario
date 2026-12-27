@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  FastDDS: disable shared-memory transport and force UDPv4.
+
+  Required when DDS participants run in separate containers with
+  network_mode: host but without a shared IPC namespace. Without this profile,
+  FastDDS prefers SHM (which works within the same process/container)
+  and node information (`ros2 node list`) does not cross the
+  IPC boundary between containers, even though topics work over UDP.
+
+  Apply with:  FASTRTPS_DEFAULT_PROFILES_FILE=/opt/ros2/fastdds_udp_only.xml
+-->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+
+    <transport_descriptors>
+        <transport_descriptor>
+            <transport_id>udp_transport</transport_id>
+            <type>UDPv4</type>
+        </transport_descriptor>
+    </transport_descriptors>
+
+    <participant profile_name="default_participant_profile" is_default_profile="true">
+        <rtps>
+            <useBuiltinTransports>false</useBuiltinTransports>
+            <userTransports>
+                <transport_id>udp_transport</transport_id>
+            </userTransports>
+        </rtps>
+    </participant>
+
+</profiles>

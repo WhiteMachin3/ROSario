@@ -1,0 +1,120 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+*.local
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Local Docker overrides
+docker-compose.override.yml
+
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+/logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Coverage / test artifacts
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+
+# Private keys, recordings, database sidecars and local workspace data
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.pcap
+*.pcapng
+*.bag
+*.mcap
+*.db3
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+*.bak
+.claude/
+.codex/
+
+# Recording fragments, browser traces, local credentials and test output
+*.db3-*
+*.bag.active
+*.bag.*.active
+*.bag.gz
+*.db3.zstd
+*.mcap.zstd
+*.pcap.gz
+*.pcapng.gz
+*.pcap.zst
+*.pcapng.zst
+*.har
+*.har.gz
+.envrc
+.netrc
+.npmrc
+*.jks
+*.keystore
+*.ppk
+id_rsa
+id_ed25519
+id_ecdsa
+.git-credentials
+.coverage.*
+coverage/
+playwright-report/
+test-results/
+
+# Local benchmarks and snapshots
+/backups/
+/.bench*.log
+/.benchmark.yml
+
+# Local QA and review artifacts
+/tests/
+/qa/
+/.github/workflows/backend.yml
+/.github/workflows/frontend.yml
+/scripts/check-dashboard.py
+/scripts/check-web.py
+/auditoria-*/
+/auditoria-*.zip
+/ROSario-*.patch
+/MEDICIONES.md
+/VALIDACION-LOCAL.md
+/validacion-*/
