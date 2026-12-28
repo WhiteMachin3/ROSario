@@ -124,7 +124,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder={text.commandPlaceholder}
-            className="flex-1 bg-transparent py-3 text-sm text-gray-200 focus:outline-none placeholder:text-gray-600"
+            className="flex-1 bg-transparent py-3 text-sm text-gray-200 focus:outline-none placeholder:text-gray-500"
             aria-label={text.searchCommand}
           />
           <kbd className="text-[10px] text-gray-500 border border-surface-600 rounded px-1.5 py-0.5">esc</kbd>
@@ -136,7 +136,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
           )}
           {groups.map((g) => (
             <div key={g.name}>
-        <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-gray-600">{g.name === "navigation" ? text.paletteNavigation : text.paletteModuleGroup}</p>
+        <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-gray-500">{g.name === "navigation" ? text.paletteNavigation : text.paletteModuleGroup}</p>
               {g.items.map(({ cmd, idx }) => (
                 <button
                   key={cmd.id}
@@ -157,7 +157,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
-        <div className="px-3 py-1.5 border-t border-surface-700 flex items-center gap-3 text-[10px] text-gray-600">
+        <div className="px-3 py-1.5 border-t border-surface-700 flex items-center gap-3 text-[10px] text-gray-500">
           <span className="flex items-center gap-1"><Crosshair size={10} /> {text.paletteShortcutHelp}</span>
           <span className="ml-auto">{text.paletteArrowHelp}</span>
         </div>

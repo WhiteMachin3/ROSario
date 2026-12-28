@@ -36,7 +36,7 @@ function CapturedBagsSection() {
             <SeverityBadge severity={r.severity as Severity} />
             <span className="font-mono text-brand-400 truncate">{r.module_name}</span>
             {r.target_ip && <span className="font-mono text-green-700">→ {r.target_ip}</span>}
-            <span className="text-gray-600 ml-auto shrink-0">{new Date(r.created_at).toLocaleString(language === "es" ? "es-ES" : "en-US")}</span>
+            <span className="text-gray-500 ml-auto shrink-0">{new Date(r.created_at).toLocaleString(language === "es" ? "es-ES" : "en-US")}</span>
             <a
               href={auditsApi.bagUrl(r.session_id)}
               download
@@ -177,13 +177,13 @@ export default function BagPage() {
   }
 
   return (
-    <div className="grid lg:grid-cols-3 gap-4 h-full">
-      <div className="lg:col-span-1 space-y-4">
+    <div className="grid lg:grid-cols-3 gap-4 lg:h-full">
+      <div className="lg:col-span-1 min-w-0 space-y-4">
         <Card>
-          <h1 className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-1">
+          <h1 className="text-lg tracking-tight font-semibold text-gray-200 flex items-center gap-2 mb-1">
             <Database size={15} className="text-brand-400" /> {text.bags}
           </h1>
-          <p className="text-[11px] text-gray-500 mb-3">
+          <p className="text-sm leading-relaxed text-gray-400 mb-4">
             {text.bagsDescription}
           </p>
 
@@ -247,7 +247,7 @@ export default function BagPage() {
         </Card>
       </div>
 
-      <div className="lg:col-span-2 space-y-4 overflow-y-auto">
+      <div className="lg:col-span-2 min-w-0 space-y-4 overflow-y-auto">
         <CapturedBagsSection />
 
         <div className="flex items-center justify-between">

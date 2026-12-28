@@ -13,7 +13,7 @@ export function DocSection({ id, title, children }: { id: string; title: string;
   return (
     <section id={id} className="scroll-mt-20 space-y-3">
       <h2 className="group flex items-center gap-2 text-lg font-semibold text-gray-100 border-b border-surface-600 pb-2">
-        <a href={`#${id}`} className="text-brand-500/0 group-hover:text-brand-500/70 transition-colors -ml-5 pr-1" aria-hidden>
+        <a href={`#${id}`} className="text-brand-300 hover:underline" aria-label={`# ${title}`}>
           #
         </a>
         {title}

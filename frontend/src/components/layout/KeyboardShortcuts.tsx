@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, type Dispatch, type SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 
 const CommandPalette = lazy(() => import("./CommandPalette"));
@@ -10,8 +10,7 @@ function isTyping(): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (el as HTMLElement).isContentEditable;
 }
 
-export default function KeyboardShortcuts() {
-  const [open, setOpen] = useState(false);
+export default function KeyboardShortcuts({open,setOpen}:{open:boolean;setOpen:Dispatch<SetStateAction<boolean>>}) {
   const navigate = useNavigate();
 
   // Global listener: opens with ⌘K/Ctrl+K; `g <x>` shortcuts when not typing.
@@ -45,7 +44,7 @@ export default function KeyboardShortcuts() {
     };
     window.addEventListener("keydown", handler);
     return () => { window.removeEventListener("keydown", handler); window.clearTimeout(gTimer); };
-  }, [open, navigate]);
+  }, [open, navigate, setOpen]);
 
   return open ? (
     <Suspense fallback={null}>

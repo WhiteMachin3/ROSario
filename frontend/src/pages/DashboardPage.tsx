@@ -5,7 +5,7 @@ import { interpolate } from "../i18n/catalog";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ShieldAlert, Loader2, Bug, Target as TargetIcon,
+  FileText, ScanSearch, ClipboardList, ArrowUpRight, ShieldAlert, Loader2, Bug, Target as TargetIcon,
 } from "lucide-react";
 import { useStore } from "../store";
 import { useScans, useTargets, useSessions, useReports, useAggregateFindings } from "../hooks/queries";
@@ -101,10 +101,10 @@ export default function DashboardPage() {
   );
 
   const stats = [
-    { label: text.completedScans, value: scans.length, color: "text-brand-500", to: "/scan" },
-    { label: text.discoveredTargets, value: targets.length, color: "text-blue-400", to: "/targets" },
-    { label: text.recordedAudits, value: sessions.length, color: "text-yellow-400", to: "/audit" },
-    { label: text.generatedReports, value: reports.length, color: "text-red-400", to: "/reports" },
+    { icon:ScanSearch, label: text.completedScans, value: scans.length, color: "text-brand-300", to: "/scan" },
+    { icon:TargetIcon, label: text.discoveredTargets, value: targets.length, color: "text-blue-400", to: "/targets" },
+    { icon:ClipboardList, label: text.recordedAudits, value: sessions.length, color: "text-yellow-400", to: "/audit" },
+    { icon:FileText, label: text.generatedReports, value: reports.length, color: "text-violet-300", to: "/reports" },
   ];
 
   const hasRunning = useMemo(
@@ -166,7 +166,7 @@ export default function DashboardPage() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-gray-100 truncate">
+                <h1 className="text-xl tracking-tight font-semibold text-gray-100 truncate">
                   {activeCampaign?.name ?? text.noActiveCampaign}
                 </h1>
                 {activeCampaign && (
@@ -189,7 +189,7 @@ export default function DashboardPage() {
               <div className="text-center">
                 <p className="text-[10px] text-gray-500 uppercase tracking-wider">{text.lowestScore}</p>
                 <p className={`text-2xl font-bold ${scoreColor(posture.worst!)}`}>
-                  {posture.worst}<span className="text-xs text-gray-600">/100</span>
+                  {posture.worst}<span className="text-xs text-gray-500">/100</span>
                 </p>
               </div>
               <div className="text-center">
@@ -208,7 +208,7 @@ export default function DashboardPage() {
               <div className="text-center">
                 <p className="text-[10px] text-gray-500 uppercase tracking-wider">{text.targetsWithCritical}</p>
                 <p className="text-2xl font-bold text-red-400">
-                  {posture.targetsWithCrit}<span className="text-xs text-gray-600">/{posture.evaluated}</span>
+                  {posture.targetsWithCrit}<span className="text-xs text-gray-500">/{posture.evaluated}</span>
                 </p>
               </div>
             </div>
@@ -234,7 +234,7 @@ export default function DashboardPage() {
                 <span className="font-mono text-brand-300 flex-1 truncate">{s.module_name}</span>
                 <span className="font-mono text-green-400">{ipByTarget.get(s.target_id) ?? s.target_id.slice(0, 8)}</span>
                 <span className={statusColor[s.status]}>{sessionLabels[s.status as keyof typeof sessionLabels] ?? s.status}</span>
-                <span className="text-gray-600 w-10 text-right tabular-nums">{elapsedSince(s.created_at)}</span>
+                <span className="text-gray-500 w-10 text-right tabular-nums">{elapsedSince(s.created_at)}</span>
               </button>
             ))}
           </div>
@@ -242,16 +242,20 @@ export default function DashboardPage() {
       )}
 
       {/* Overview totals */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {stats.map((s) => (
           <button
             key={s.to}
             onClick={() => navigate(s.to)}
-            className="text-left bg-surface-800 border border-surface-600 rounded-lg p-4 hover:border-brand-500 hover:bg-surface-700/40 transition-colors group"
+            className="text-left bg-surface-800 border border-surface-600 rounded-xl p-4 hover:border-brand-500 hover:bg-surface-700/40 transition-colors group"
             title={s.label}
           >
-            <p className="text-xs text-gray-400 group-hover:text-gray-300">{s.label}</p>
-            <p className={`text-3xl font-bold mt-1 ${s.color}`}>{formatCount(s.value)}</p>
+            <div className="flex justify-between mb-3">
+              <s.icon className={s.color} size={19}/>
+              <ArrowUpRight size={16} className="text-gray-500 group-hover:text-brand-300"/>
+            </div>
+            <p className="text-xs font-medium text-gray-400 group-hover:text-gray-300">{s.label}</p>
+            <p className={`text-3xl tabular-nums tracking-tight font-bold mt-1 ${s.color}`}>{formatCount(s.value)}</p>
           </button>
         ))}
       </div>
@@ -269,7 +273,7 @@ export default function DashboardPage() {
             {targets.length > 0 && (
               <button
                 onClick={() => navigate("/targets")}
-                className="text-xs text-brand-500 hover:underline"
+                className="text-xs text-brand-300 hover:underline"
               >
                 {text.viewAll} →
               </button>
@@ -287,7 +291,7 @@ export default function DashboardPage() {
               >
                 <span className="font-mono text-green-400">{t.ip}</span>
                 <span className="text-xs text-gray-500">ROS {t.ros_version ?? "?"}</span>
-                <span className="text-xs text-brand-500 hover:underline">Atacar →</span>
+                <span className="text-xs text-brand-300 hover:underline">{text.audits} →</span>
               </button>
             ))}
           </div>
@@ -304,7 +308,7 @@ export default function DashboardPage() {
               )}
             </h2>
             {criticalFindings.length > 0 && (
-              <button onClick={() => navigate("/reports")} className="text-xs text-brand-500 hover:underline">
+              <button onClick={() => navigate("/reports")} className="text-xs text-brand-300 hover:underline">
                 {text.viewAll} →
               </button>
             )}
@@ -336,7 +340,7 @@ export default function DashboardPage() {
             {aggFindings.length > 0 && <span className="text-xs text-gray-500">({countLabel(aggFindings.length, text.findingOne, text.findingMany)})</span>}
           </h2>
           {aggFindings.length > 0 && (
-            <button onClick={() => navigate("/reports")} className="text-xs text-brand-500 hover:underline">
+            <button onClick={() => navigate("/reports")} className="text-xs text-brand-300 hover:underline">
               {text.viewReports} →
             </button>
           )}
@@ -486,7 +490,7 @@ export default function DashboardPage() {
           </h2>
           <button
             onClick={() => navigate("/audit")}
-            className="text-xs text-brand-500 hover:underline"
+            className="text-xs text-brand-300 hover:underline"
           >
             {text.viewAll} →
           </button>
@@ -511,7 +515,7 @@ export default function DashboardPage() {
                   {(text[s.report.severity as Severity] ?? s.report.severity).toUpperCase()}
                 </span>
               )}
-              <span className="text-gray-600 text-[10px]">
+              <span className="text-gray-500 text-[10px]">
                 {new Date(s.created_at).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" })}
               </span>
             </button>

@@ -21,41 +21,24 @@
   }
 }
 
-/* React Flow Controls: the library ships highly specific CSS and button styles
-   with white SVG `fill: currentColor`. Since the body is dark, currentColor
-   resolves to white, making icons invisible. Force a high-contrast dark theme
-   with !important to override the library CSS. */
-.react-flow__controls {
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.8) !important;
-  border-radius: 6px !important;
-  overflow: hidden !important;
-  background: #0d1117 !important;
+@layer base {
+  :root { color-scheme: dark; }
+  body { @apply font-sans antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-brand-400; }
+  ::selection { @apply bg-brand-700 text-white; }
+  input, textarea, select { accent-color: theme(colors.brand.400); }
+  input::placeholder, textarea::placeholder { @apply text-gray-500; }
+  table { @apply tabular-nums; }
+  thead { @apply bg-surface-700/60; }
+  tbody tr { @apply transition-colors hover:bg-surface-700/50; }
 }
-.react-flow__controls-button {
-  background: #161b22 !important;             /* surface-800 */
-  border-bottom: 1px solid #30363d !important;
-  border-right: none !important;
-  color: #f3f4f6 !important;                  /* gray-100, maximum contrast */
-  fill: #f3f4f6 !important;
-  width: 32px !important;
-  height: 32px !important;
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
-.react-flow__controls-button:last-child {
-  border-bottom: none !important;
-}
-.react-flow__controls-button:hover {
-  background: #21262d !important;             /* surface-700 */
-  color: #22c55e !important;                  /* brand green on hover */
-  fill: #22c55e !important;
-}
-.react-flow__controls-button svg {
-  fill: currentColor !important;
-  width: 16px !important;
-  height: 16px !important;
-  max-width: 16px !important;
-  max-height: 16px !important;
-}
-.react-flow__controls-button path {
-  fill: currentColor !important;
-}
-.react-flow__attribution { display: none !important; }

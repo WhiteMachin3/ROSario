@@ -279,7 +279,7 @@ export default function ActivityDrawer() {
         )}
 
         {/* Place controls on their own row on narrow screens. */}
-        <div className="w-full flex items-center gap-2 flex-wrap sm:w-auto sm:ml-auto">
+        <div className={`flex items-center gap-2 flex-wrap ml-auto ${expanded ? "w-full sm:w-auto" : ""}`}>
           {expanded && (
             <>
               {/* Search */}

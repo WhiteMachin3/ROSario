@@ -38,7 +38,7 @@ const InterfaceRow = memo(function InterfaceRow({ iface, dim }: { iface: Network
       <td className="py-1 pr-4 font-mono text-brand-400 text-xs whitespace-nowrap">
         {iface.name}
         {iface.is_default && (
-          <span className="ml-1.5 text-[9px] text-gray-600">{text.defaultInterface}</span>
+          <span className="ml-1.5 text-[11px] text-gray-400">{text.defaultInterface}</span>
         )}
       </td>
       <td className="py-1 pr-4 font-mono text-gray-200 text-xs whitespace-nowrap">{ip || "—"}</td>
@@ -53,8 +53,8 @@ export default function SystemHealth() {
   const { percent, decimal, countLabel } = useDashboardFormats(language);
   const bytes = (value: number) => fmtBytes(value, language);
   const { data: sysInfo, isLoading: sysLoading, isFetching: sysFetching, refetch: loadSysInfo } = useSystemInfo();
-  const ros1Worker = sysInfo?.workers.find((w) => w.ros_version === "1");
-  const ros2Worker = sysInfo?.workers.find((w) => w.ros_version === "2");
+  const ros1Worker = sysInfo?.workers?.find((w) => w.ros_version === "1");
+  const ros2Worker = sysInfo?.workers?.find((w) => w.ros_version === "2");
 
   return (
     <div className="bg-surface-800 border border-surface-600 rounded-lg p-4 space-y-4">
@@ -76,7 +76,7 @@ export default function SystemHealth() {
           <Server size={10} /> {text.workers}
         </span>
         {sysLoading && !sysInfo ? (
-          <span className="text-xs text-gray-600 italic">{text.loading}</span>
+          <span className="text-xs text-gray-400 italic">{text.loading}</span>
         ) : (
           [
             { label: "ROS 1 · Noetic", worker: ros1Worker },
@@ -94,8 +94,8 @@ export default function SystemHealth() {
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${online ? "bg-green-400" : "bg-gray-600"}`} />
                 {label}
-                <span className={`text-[9px] font-bold ${online ? "text-green-500" : "text-gray-600"}`}>
-                  {(online ? text.online : text.offline).toUpperCase()}
+                <span className={`text-[11px] font-bold ${online ? "text-green-500" : "text-gray-400"}`}>
+                  {(!worker ? text.noWorkerStatus : online ? text.online : text.offline).toUpperCase()}
                 </span>
               </div>
             );
@@ -108,10 +108,10 @@ export default function SystemHealth() {
           <Wifi size={10} /> {text.interfaceList}
         </p>
         {sysLoading && !sysInfo ? (
-          <p className="text-xs text-gray-600 italic">{text.loading}</p>
+          <p className="text-xs text-gray-400 italic">{text.loading}</p>
         ) : (sysInfo?.interfaces ?? []).length === 0 ? (
           <div className="flex items-center gap-1 text-xs text-yellow-500">
-            <AlertTriangle size={11} /> {interpolate(text.noWorkerData, { worker: "ROS 1" })}
+            <AlertTriangle size={11} /> {text.noNetworkMetrics}
           </div>
         ) : (() => {
           const isDocker = (name: string) => name.startsWith("docker") || name.startsWith("br-") || name.startsWith("veth");
@@ -121,7 +121,7 @@ export default function SystemHealth() {
             <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
-                <tr className="text-[9px] text-gray-600 uppercase tracking-wider">
+                <tr className="text-[11px] text-gray-400 uppercase tracking-wider">
                   <th className="text-left pb-1 pr-4 font-normal">{text.networkInterface}</th>
                   <th className="text-left pb-1 pr-4 font-normal">IP</th>
                   <th className="text-left pb-1 pr-4 font-normal">{text.networkPrefix}</th>
@@ -132,7 +132,7 @@ export default function SystemHealth() {
                 {host.map((i) => <InterfaceRow key={i.name} iface={i} />)}
                 {docker.length > 0 && (
                   <>
-                    <tr><td colSpan={4} className="pt-2 pb-0.5 text-[9px] text-gray-600 uppercase tracking-wider">Docker</td></tr>
+                    <tr><td colSpan={4} className="pt-2 pb-0.5 text-[11px] text-gray-400 uppercase tracking-wider">Docker</td></tr>
                     {docker.map((i) => <InterfaceRow key={i.name} iface={i} dim />)}
                   </>
                 )}
@@ -155,7 +155,7 @@ export default function SystemHealth() {
               : worst >= 75 ? { l: text.resourceWarning, c: "bg-orange-900/40 text-orange-300 border-orange-800" }
               : { l: "OK", c: "bg-green-900/40 text-green-300 border-green-800" };
             return (
-              <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${h.c}`}
+              <span className={`text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${h.c}`}
                 title={text.resourcePressure}>
                 {h.l} · {interpolate(text.maximumUsage, { value: percent.format(worst / 100) })}
               </span>
@@ -163,10 +163,10 @@ export default function SystemHealth() {
           })()}
         </div>
         {sysLoading && !sysInfo ? (
-          <p className="text-xs text-gray-600 italic">{text.loading}</p>
+          <p className="text-xs text-gray-400 italic">{text.loading}</p>
         ) : !sysInfo?.resources ? (
           <div className="flex items-center gap-1 text-xs text-yellow-500">
-            <AlertTriangle size={11} /> {interpolate(text.noWorkerData, { worker: "ROS 2" })}
+            <AlertTriangle size={11} /> {text.noResourceMetrics}
           </div>
         ) : (() => {
           const r = sysInfo.resources;
@@ -210,7 +210,7 @@ export default function SystemHealth() {
                   {interpolate(text.memoryAmounts, { used: bytes(r.memory.used_bytes), available: bytes(r.memory.available_bytes) })}
                 </p>
                 {r.swap.total_bytes > 0 && (
-                  <p className="text-[10px] text-gray-600 font-mono">
+                  <p className="text-[10px] text-gray-400 font-mono">
                     {text.swapMemory} {percent.format(r.swap.percent / 100)} ({bytes(r.swap.used_bytes)}/{bytes(r.swap.total_bytes)})
                   </p>
                 )}
@@ -234,7 +234,7 @@ export default function SystemHealth() {
                         <span className="text-gray-500">{percent.format(d.percent / 100)}</span>
                       </div>
                       <UsageBar percent={d.percent} height="h-1" />
-                      <p className="text-[9px] text-gray-600 font-mono mt-0.5">
+                      <p className="text-[11px] text-gray-400 font-mono mt-0.5">
                         {bytes(d.used_bytes)} / {bytes(d.total_bytes)} · <span className="text-gray-500">{interpolate(text.availableAmount, { value: bytes(d.free_bytes) })}</span>
                       </p>
                     </div>

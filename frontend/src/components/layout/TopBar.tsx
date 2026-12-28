@@ -1,16 +1,18 @@
 import { navigation } from "./navigation";
 import DestructiveDialog from "../ui/DestructiveDialog";
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
-import { Trash2, LogOut, Menu, Check } from "lucide-react";
+import { useLocation, Link } from "react-router-dom";
+import { Trash2, LogOut, Menu, Check, Search } from "lucide-react";
 import { adminApi, type ResetResult } from "../../api/admin";
 import { authApi } from "../../api/auth";
 import { useStore } from "../../store";
-import { useServerCache, resetServerState } from "../../hooks/queries";
+import { useSystemInfo, useServerCache, resetServerState } from "../../hooks/queries";
 import { useLanguage } from "../../i18n";
 import CampaignSelector from "./CampaignSelector";
 
-export default function TopBar() {
+export default function TopBar({onSearch}:{onSearch:()=>void}) {
+  const system = useSystemInfo();
+  const target = useStore(s=>s.selectedTarget);
   const { text, language } = useLanguage();
   const { pathname } = useLocation();
   const base = "/" + pathname.split("/")[1];
@@ -18,6 +20,7 @@ export default function TopBar() {
   const title = base === "/campaigns" ? text.sessionTitle
     : base === "/graph" ? text.graphTitle
     : base === "/audit" ? text.audits
+    : base === "/target" ? text.target
     : page ? text[page.label] : "ROSario";
 
   const [confirming, setConfirming] = useState(false);
@@ -30,6 +33,7 @@ export default function TopBar() {
   const setActiveSessionId = useStore((s) => s.setActiveSessionId);
   const bumpResetKey = useStore((s) => s.bumpResetKey);
   const setAuthStatus = useStore((s) => s.setAuthStatus);
+  const mobileNavOpen=useStore(s=>s.mobileNavOpen);
   const setMobileNavOpen = useStore((s) => s.setMobileNavOpen);
 
   async function handleLogout() {
@@ -73,16 +77,24 @@ export default function TopBar() {
 
   return (
     <>
-      <header className="h-12 bg-surface-800 border-b border-surface-600 flex items-center px-3 sm:px-6 gap-2 sm:gap-4">
+      <header className="h-14 shrink-0 bg-surface-800 border-b border-surface-600 flex items-center px-3 sm:px-6 gap-2 sm:gap-4">
         <button
           onClick={() => setMobileNavOpen(true)}
           aria-label={text.openMenu}
+          aria-controls="main-navigation"
+          aria-expanded={mobileNavOpen}
           className="sm:hidden -ml-1 p-1.5 text-gray-400 hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded"
         >
           <Menu size={18} />
         </button>
-        <h1 className="text-sm font-semibold text-gray-200 tracking-wide truncate">{title}</h1>
-        <div className="ml-auto flex items-center gap-2 sm:gap-4">
+        {base==="/target" && <Link className="hidden lg:block text-sm text-gray-400 hover:text-brand-300" to="/targets">{text.targets} /</Link>}
+        <h1 className="text-base font-semibold text-gray-100 tracking-tight truncate">{title}</h1>
+        {target && pathname.split("/")[2] === target.id && <span className="hidden lg:inline font-mono text-xs text-brand-300">/ {target.ip}</span>}
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <button onClick={onSearch} aria-label={text.search+" Ctrl K · "+text.commandPalette} title={text.commandPalette}
+            className="hidden sm:flex items-center gap-2 rounded-lg border border-surface-500 bg-surface-900 px-2 py-1.5 text-xs text-gray-400 hover:text-brand-300">
+            <Search size={14}/><span className="hidden xl:inline">{text.search}</span><kbd className="hidden xl:inline text-[10px]">Ctrl K</kbd>
+          </button>
           <CampaignSelector />
           <button
             onClick={() => setConfirming(true)}
@@ -91,11 +103,11 @@ export default function TopBar() {
             className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-red-400 border border-surface-600 hover:border-red-700 px-2 sm:px-2.5 py-1 rounded transition-colors"
           >
             <Trash2 size={12} />
-            <span className="hidden sm:inline">{text.clearRecords}</span>
+            <span className="hidden lg:inline">{text.clearRecords}</span>
           </button>
-          <div className="hidden md:flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-brand-500 animate-pulse" />
-            <span className="text-xs text-gray-400">{text.apiConnected}</span>
+          <div className="hidden lg:flex items-center gap-2">
+            <span className={`h-2 w-2 rounded-full ${system.isError || system.isPaused ? "bg-rose-400" : system.isPending ? "bg-amber-400" : "bg-emerald-400"}`} />
+            <span className="text-xs text-gray-400">{system.isError || system.isPaused ? text.apiUnavailable : system.isPending ? text.loading : text.apiConnected}</span>
           </div>
           <button
             onClick={handleLogout}
@@ -104,7 +116,7 @@ export default function TopBar() {
             className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-200 border border-surface-600 hover:border-surface-500 px-2 sm:px-2.5 py-1 rounded transition-colors"
           >
             <LogOut size={12} />
-            <span className="hidden sm:inline">{text.signOut}</span>
+            <span className="hidden lg:inline">{text.signOut}</span>
           </button>
         </div>
       </header>

@@ -224,12 +224,12 @@ export default function TargetProfilePage() {
                   <WifiOff size={11} /> <span>{text.targetUnreachable}</span>
                 </span>
               ) : (
-                <span className="flex items-center gap-1 text-gray-600" title={text.targetUptimeUnknown}>
+                <span className="flex items-center gap-1 text-gray-500" title={text.targetUptimeUnknown}>
                   <HelpCircle size={11} /> <span>{text.targetUnchecked}</span>
                 </span>
               )}
               {lastSeen && (
-                <span className="text-gray-600">· {interpolate(text.targetSeen, { time: lastSeen })}</span>
+                <span className="text-gray-500">· {interpolate(text.targetSeen, { time: lastSeen })}</span>
               )}
               <button
                 type="button"
@@ -385,7 +385,7 @@ export default function TargetProfilePage() {
             ].map(({ label, map }) => (
               <div key={label}>
                 <p className="text-[10px] text-gray-500 uppercase tracking-wider mb-1.5">
-                  {label} <span className="text-gray-600">({Object.keys(map).length})</span>
+                  {label} <span className="text-gray-500">({Object.keys(map).length})</span>
                 </p>
                 <div className="space-y-1 max-h-48 overflow-y-auto">
                   {Object.entries(map).slice(0, 12).map(([name, sev]) => (
@@ -395,7 +395,7 @@ export default function TargetProfilePage() {
                     </div>
                   ))}
                   {Object.keys(map).length === 0 && (
-                    <p className="text-gray-600 italic">{text.none}</p>
+                    <p className="text-gray-500 italic">{text.none}</p>
                   )}
                 </div>
               </div>

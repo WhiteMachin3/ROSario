@@ -1,3 +1,5 @@
+import {usePageFilter} from "../hooks/usePageFilter";
+import LoadError from "../components/ui/LoadError";
 import { useLanguage } from "../i18n";
 import { interpolate } from "../i18n/catalog";
 import { useMemo, useState } from "react";
@@ -11,10 +13,10 @@ const SEV_FILTERS: ("all" | Severity)[] = ["all", "critical", "high", "medium", 
 export default function FindingsPage() {
   const { text, language } = useLanguage();
   const navigate = useNavigate();
-  const { data: findings = [], isLoading } = useFindings();
-  const [search, setSearch] = useState("");
-  const [sevFilter, setSevFilter] = useState<"all" | Severity>("all");
-  const [moduleFilter, setModuleFilter] = useState("all");
+  const { data: findings = [], isLoading, isError, refetch } = useFindings();
+  const [search, setSearch] = usePageFilter<string>("FindingsPage.query","");
+  const [sevFilter, setSevFilter] = usePageFilter<"all" | Severity>("findings.severity","all");
+  const [moduleFilter, setModuleFilter] = usePageFilter<string>("findings.module","all");
   const [open, setOpen] = useState<string | null>(null);
 
   const modules = useMemo(
@@ -39,7 +41,7 @@ export default function FindingsPage() {
   }, [findings, search, sevFilter, moduleFilter]);
 
   return (
-    <div className="space-y-4 max-w-4xl">
+    <div className="space-y-4 max-w-6xl">
       <div className="flex items-center gap-2">
         <ShieldAlert size={20} className="text-brand-400" />
         <h1 className="text-lg font-semibold text-gray-100">{text.findings}</h1>
@@ -75,7 +77,7 @@ export default function FindingsPage() {
                 disabled={count === 0 && s !== "all"}
                 onClick={() => setSevFilter(s)}
               >
-                {s === "all" ? text.all : text[s]} <span className="text-gray-600">{count}</span>
+                {s === "all" ? text.all : text[s]} <span className="text-gray-400">{count}</span>
               </Chip>
             );
           })}
@@ -93,7 +95,7 @@ export default function FindingsPage() {
         )}
       </div>
 
-      {isLoading ? (
+      {isError ? <LoadError retry={refetch}/> : isLoading ? (
         <SkeletonList rows={6} />
       ) : filtered.length === 0 ? (
         findings.length === 0 ? (
@@ -145,7 +147,7 @@ export default function FindingsPage() {
                           <span className="font-mono text-green-400">{a.target_ip}</span>
                           <span className="text-gray-500">·</span>
                           <span className="font-mono text-brand-300">{a.module}</span>
-                          <ArrowRight size={12} className="ml-auto text-gray-600 group-hover:text-brand-400" />
+                          <ArrowRight size={12} className="ml-auto text-gray-500 group-hover:text-brand-400" />
                         </button>
                       ))}
                     </div>

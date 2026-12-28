@@ -1,3 +1,5 @@
+import {Link} from "react-router-dom";
+import {EmptyState} from "../components/ui";
 import { useLanguage } from "../i18n";
 import { interpolate } from "../i18n/catalog";
 import { Eye, Layers, X } from "lucide-react";
@@ -12,10 +14,10 @@ export default function InspectPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="flex items-center gap-2">
-          <Layers size={16} className="text-brand-500" />
-          <h2 className="text-sm font-semibold text-gray-200">
+          <Layers size={16} className="text-brand-400" />
+          <h2 className="text-lg font-semibold text-gray-100">
             {text.topicInspector}
             {pinnedTopics.length > 0 && (
               <span className="ml-2 text-xs font-normal text-gray-500">
@@ -38,13 +40,8 @@ export default function InspectPage() {
       </div>
 
       {pinnedTopics.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 text-center">
-          <Eye size={36} className="text-gray-700 mb-4" />
-          <p className="text-gray-400 text-sm mb-1">{text.noPinnedTopics}</p>
-          <p className="text-gray-600 text-xs max-w-xs">
-            {text.pinTopicHelp}
-          </p>
-        </div>
+        <EmptyState icon={<Eye size={21}/>} title={text.noPinnedTopics} description={text.pinTopicHelp}
+          action={<Link to="/graph" className="text-sm font-semibold text-brand-300 hover:underline">{text.rosGraph} →</Link>} />
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {pinnedTopics.map((p) => (

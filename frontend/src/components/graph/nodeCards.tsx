@@ -5,23 +5,8 @@ import { useLanguage } from "../../i18n";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { AlertTriangle } from "lucide-react";
 
-export type Severity = "info" | "low" | "medium" | "high" | "critical";
-
-export const SEV_BORDER: Record<Severity, string> = {
-  critical: "border-red-500 shadow-red-500/50",
-  high: "border-orange-500 shadow-orange-500/40",
-  medium: "border-yellow-500 shadow-yellow-500/30",
-  low: "border-blue-500 shadow-blue-500/20",
-  info: "border-gray-500 shadow-gray-500/10",
-};
-export const SEV_BG: Record<Severity, string> = {
-  critical: "bg-red-900 text-red-300",
-  high: "bg-orange-900 text-orange-300",
-  medium: "bg-yellow-900 text-yellow-300",
-  low: "bg-blue-900 text-blue-300",
-  info: "bg-gray-700 text-gray-300",
-};
-export const SEV_RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
+import {type Severity, SEVERITY_BORDER as SEV_BORDER, SEVERITY_BG as SEV_BG, SEVERITY_RANK as SEV_RANK} from "../ui/severity";
+export { type Severity, SEV_BORDER, SEV_BG, SEV_RANK };
 
 // ── Namespace coloring ──────────────────────────────────────────────────
 // Hash → 360° hue: each ROS namespace receives a stable color.
@@ -94,8 +79,8 @@ function RosNodeCard({ data, selected }: NodeProps) {
         ${d.dimmed ? "opacity-25" : ""}`}
       style={hue !== null ? { borderLeft: `4px solid hsl(${hue}, 50%, 50%)` } : undefined}
     >
-      <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-green-500 !border-0" />
-      <Handle type="target" position={Position.Left}  className="!w-2 !h-2 !bg-blue-500 !border-0" />
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="!w-2 !h-2 !bg-green-500 !border-0" />
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left}  className="!w-2 !h-2 !bg-blue-500 !border-0" />
       {d.isRosario && (
         <span
           className="absolute -top-2 -right-2 text-[8px] px-1 py-0.5 rounded font-bold bg-amber-900 text-amber-300 border border-amber-600"
@@ -111,7 +96,7 @@ function RosNodeCard({ data, selected }: NodeProps) {
         {d.severity && (
           <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${SEV_BG[d.severity]} flex items-center gap-0.5`}>
             <AlertTriangle size={9} />
-            {d.severity.toUpperCase()}
+            {text[d.severity].toUpperCase()}
           </span>
         )}
       </div>
@@ -130,31 +115,32 @@ export interface TopicNodeData {
 }
 
 function TopicNodeCard({ data, selected }: NodeProps) {
+  const {text}=useLanguage();
   const d = data as unknown as TopicNodeData;
   const fullName = d.label;
   const shortName = fullName.split("/").filter(Boolean).pop() ?? fullName;
   const canInspect = d.msgType && d.msgType !== "unknown";
   const hue = d.namespace ? hashHue(d.namespace) : null;
 
-  const baseBorder = d.severity ? SEV_BORDER[d.severity] : "border-yellow-800";
+  const baseBorder = d.severity ? SEV_BORDER[d.severity] : "border-cyan-800";
   return (
     <div
-      className={`border ${baseBorder} bg-yellow-950/40 rounded-full px-3 py-1.5
+      className={`border ${baseBorder} bg-cyan-950 rounded-full px-3 py-1.5
         min-w-[100px] max-w-[170px] text-center transition-all
         ${selected ? "ring-2 ring-brand-500 shadow-lg shadow-brand-500/30" : d.severity ? "shadow-md" : ""}
-        ${canInspect ? "cursor-pointer hover:border-yellow-600" : ""}
+        ${canInspect ? "cursor-pointer hover:border-cyan-600" : ""}
         ${d.dimmed ? "opacity-25" : ""}`}
       style={hue !== null ? { boxShadow: `inset 3px 0 0 hsl(${hue}, 50%, 50%)` } : undefined}
     >
-      <Handle type="target" position={Position.Left}  className="!w-2 !h-2 !bg-yellow-600 !border-0" />
-      <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-yellow-600 !border-0" />
-      <p className="text-[10px] font-mono text-yellow-300 truncate" title={fullName}>{shortName}</p>
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left}  className="!w-2 !h-2 !bg-cyan-600 !border-0" />
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="!w-2 !h-2 !bg-cyan-600 !border-0" />
+      <p className="text-[10px] font-mono text-cyan-300 truncate" title={fullName}>{shortName}</p>
       {d.msgType && d.msgType !== "unknown" && (
-        <p className="text-[9px] text-yellow-700 truncate">{d.msgType}</p>
+        <p className="text-[9px] text-cyan-300 truncate">{d.msgType}</p>
       )}
       {d.severity && (
-        <span className={`text-[8px] px-1 py-0.5 rounded font-bold ${SEV_BG[d.severity]} mt-0.5 inline-block`}>
-          {d.severity.toUpperCase()}
+        <span className={`absolute right-2 -top-2 text-[10px] px-1.5 py-0.5 rounded font-bold ${SEV_BG[d.severity]}`}>
+          {text[d.severity].toUpperCase()}
         </span>
       )}
     </div>
@@ -175,22 +161,22 @@ function ServiceNodeCard({ data, selected }: NodeProps) {
   const shortName = fullName.split("/").filter(Boolean).pop() ?? fullName;
   const hue = d.namespace ? hashHue(d.namespace) : null;
 
-  const baseBorder = d.severity ? SEV_BORDER[d.severity] : "border-orange-700";
+  const baseBorder = d.severity ? SEV_BORDER[d.severity] : "border-violet-700";
 
   return (
     <div
-      className={`border ${baseBorder} bg-orange-950/40 px-3 py-1.5 min-w-[100px] max-w-[180px] transition-all
+      className={`border ${baseBorder} bg-violet-950 px-3 py-1.5 min-w-[100px] max-w-[180px] transition-all
         ${selected ? "ring-2 ring-brand-500 shadow-lg shadow-brand-500/30" : d.severity ? "shadow-md" : ""}
         ${d.dimmed ? "opacity-25" : ""}`}
       style={{
-        clipPath: "polygon(0 0, 100% 0, 90% 100%, 0 100%)",
+        borderRadius: 10,
         ...(hue !== null ? { borderLeft: `4px solid hsl(${hue}, 50%, 50%)` } : {}),
       }}
     >
-      <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-orange-500 !border-0" />
-      <p className="text-[10px] font-mono text-orange-300 truncate text-center" title={fullName}>{shortName}</p>
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className="!w-2 !h-2 !bg-violet-500 !border-0" />
+      <p className="text-[10px] font-mono text-violet-300 truncate text-center" title={fullName}>{shortName}</p>
       {d.srvType && d.srvType !== "unknown" && (
-        <p className="text-[9px] text-orange-700 truncate text-center">{d.srvType}</p>
+        <p className="text-[9px] text-violet-300 truncate text-center">{d.srvType}</p>
       )}
     </div>
   );
@@ -209,20 +195,20 @@ function ActionNodeCard({ data, selected }: NodeProps) {
   const fullName = d.label;
   const shortName = fullName.split("/").filter(Boolean).pop() ?? fullName;
   const hue = d.namespace ? hashHue(d.namespace) : null;
-  const baseBorder = d.severity ? SEV_BORDER[d.severity] : "border-pink-700";
+  const baseBorder = d.severity ? SEV_BORDER[d.severity] : "border-amber-700";
 
   return (
     <div
-      className={`border ${baseBorder} bg-pink-950/40 px-3 py-1.5 min-w-[100px] max-w-[180px] transition-all rounded
+      className={`border ${baseBorder} bg-amber-950 px-3 py-1.5 min-w-[100px] max-w-[180px] transition-all rounded
         ${selected ? "ring-2 ring-brand-500 shadow-lg shadow-brand-500/30" : d.severity ? "shadow-md" : ""}
         ${d.dimmed ? "opacity-25" : ""}`}
       style={hue !== null ? { borderLeft: `4px solid hsl(${hue}, 50%, 50%)` } : undefined}
     >
-      <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-pink-500 !border-0" />
-      <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-pink-500 !border-0" />
-      <p className="text-[10px] font-mono text-pink-300 truncate text-center" title={fullName}>▶ {shortName}</p>
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className="!w-2 !h-2 !bg-amber-500 !border-0" />
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="!w-2 !h-2 !bg-amber-500 !border-0" />
+      <p className="text-[10px] font-mono text-amber-300 truncate text-center" title={fullName}>▶ {shortName}</p>
       {d.actionType && d.actionType !== "unknown" && (
-        <p className="text-[9px] text-pink-700 truncate text-center">{d.actionType}</p>
+        <p className="text-[9px] text-amber-300 truncate text-center">{d.actionType}</p>
       )}
     </div>
   );
@@ -248,8 +234,8 @@ function ClusterNodeCard({ data, selected }: NodeProps) {
         ${d.dimmed ? "opacity-25" : ""}`}
       title={text.expandGraphCluster}
     >
-      <Handle type="target" position={Position.Left}  className="!w-2 !h-2 !bg-purple-500 !border-0" />
-      <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-purple-500 !border-0" />
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left}  className="!w-2 !h-2 !bg-purple-500 !border-0" />
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="!w-2 !h-2 !bg-purple-500 !border-0" />
       <p className="text-[10px] font-mono text-purple-200 truncate font-bold">⧉ {d.label}</p>
       <p className="text-[9px] text-purple-400 mt-0.5">
         {d.count} {text.graphClusterItems} · {d.kinds.join("/")}
@@ -276,10 +262,10 @@ export const TYPE_TO_KIND: Record<string, EntityKind> = {
 };
 export const KIND_COLOR: Record<EntityKind, string> = {
   ros: "border-brand-700 text-brand-300",
-  topic: "border-yellow-700 text-yellow-300",
-  service: "border-orange-700 text-orange-300",
-  action: "border-pink-700 text-pink-300",
+  topic: "border-cyan-700 text-cyan-300",
+  service: "border-violet-700 text-violet-300",
+  action: "border-amber-700 text-amber-300",
 };
-export const SEV_NUM: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
+export const SEV_NUM = SEV_RANK;
 export const CLUSTERABLE: EntityKind[] = ["topic", "service"];  // only group topics/services (ROS nodes are few and semantically meaningful)
 export const CLUSTER_THRESHOLD = 2;  // collapse namespaces with ≥N items of the same type

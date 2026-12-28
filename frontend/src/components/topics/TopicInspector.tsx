@@ -46,19 +46,19 @@ export default function TopicInspector({ targetId, topic, messageType, onClose, 
   const inner = (
     <div className={
       mode === "card"
-        ? "bg-surface-800 border border-surface-600 rounded-lg flex flex-col overflow-hidden"
-        : "bg-surface-800 border border-surface-600 rounded-lg w-[680px] max-w-[95vw] max-h-[90vh] flex flex-col overflow-hidden"
+        ? "bg-surface-800 border border-surface-600 rounded-xl min-w-0 flex flex-col overflow-hidden"
+        : "bg-surface-800 border border-surface-600 rounded-xl w-[680px] max-w-[95vw] max-h-[90vh] flex flex-col overflow-hidden"
     }>
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-surface-600 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <Eye size={16} className="text-brand-500 shrink-0" />
+          <Eye size={16} className="text-brand-400 shrink-0" />
           <div className="min-w-0">
             <p className="text-sm font-mono text-green-400 truncate">{topic}</p>
             <p className="text-[10px] text-gray-500 font-mono truncate">
               {messageType}
               {targetLabel && (
-                <span className="text-gray-600"> · {targetLabel.hostname ?? targetLabel.ip}</span>
+                <span className="text-gray-500"> · {targetLabel.hostname ?? targetLabel.ip}</span>
               )}
             </p>
           </div>
@@ -87,7 +87,7 @@ export default function TopicInspector({ targetId, topic, messageType, onClose, 
       </div>
 
       {/* Stats bar */}
-      <div className="flex items-center gap-4 px-4 py-2 border-b border-surface-700 bg-surface-900 text-[10px] text-gray-500 font-mono shrink-0">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2 border-b border-surface-700 bg-surface-900 text-[10px] text-gray-500 font-mono shrink-0">
         <span>{text.messagesShort} <span className="text-gray-200">{numbers.format(stats.count)}</span></span>
         <span>{text.sequenceShort} <span className="text-gray-200">{stats.lastSeq < 0 ? "—" : numbers.format(stats.lastSeq)}</span></span>
         <span>{text.messageRate} <span className="text-gray-200">{new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(stats.msgPerSec)} Hz</span></span>

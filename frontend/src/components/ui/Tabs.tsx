@@ -23,6 +23,18 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="tab"
             aria-selected={on}
+            tabIndex={on ? 0 : -1}
+            onKeyDown={event => {
+              const keys = ["ArrowLeft","ArrowRight","Home","End"];
+              if (!keys.includes(event.key)) return;
+              event.preventDefault();
+              const count = options.length;
+              const step = event.key === "ArrowLeft" ? -1 : 1;
+              const index = event.key === "Home" ? 0 : event.key === "End" ? count-1
+                : (options.indexOf(o)+step+count)%count;
+              onChange(options[index].value);
+              (event.currentTarget.parentElement?.children[index] as HTMLElement)?.focus();
+            }}
             onClick={() => onChange(o.value)}
             className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 ${
               on ? "bg-brand-600 text-white" : "text-gray-400 hover:text-gray-200"

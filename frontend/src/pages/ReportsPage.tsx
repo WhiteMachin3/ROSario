@@ -1,3 +1,5 @@
+import {usePageFilter} from "../hooks/usePageFilter";
+import LoadError from "../components/ui/LoadError";
 import { useLanguage } from "../i18n";
 import { interpolate } from "../i18n/catalog";
 import { useMemo, useState } from "react";
@@ -355,11 +357,11 @@ const SEVERITY_FILTERS: ("all" | Severity)[] = ["all", "critical", "high", "medi
 
 export default function ReportsPage() {
   const { text, language } = useLanguage();
-  const { data: reports = [], isLoading: loading } = useReports();
+  const { data: reports = [], isLoading: loading, isError, refetch } = useReports();
   const activeCampaign = useStore((s) => s.activeCampaign);
   const pushToast = useStore((s) => s.pushToast);
-  const [search, setSearch] = useState("");
-  const [groupBy, setGroupBy] = useState<"none" | "module" | "severity" | "target">("none");
+  const [search, setSearch] = usePageFilter<string>("ReportsPage.query","");
+  const [groupBy, setGroupBy] = usePageFilter<"none" | "module" | "severity" | "target">("reports.group","none");
   // Mask recognized network addresses only in exported documents.
   const [anonExport, setAnonExport] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -538,6 +540,7 @@ export default function ReportsPage() {
       });
   }, [filtered, groupBy, dedupedByTime]);
 
+  if (isError) return <LoadError retry={refetch}/>;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* Reports list */}
@@ -588,7 +591,7 @@ export default function ReportsPage() {
                 disabled={count === 0 && s !== "all"}
                 onClick={() => setFilter(s)}
               >
-                {s === "all" ? text.all : text[s]} <span className="text-gray-600">{count}</span>
+                {s === "all" ? text.all : text[s]} <span className="text-gray-500">{count}</span>
               </Chip>
             );
           })}
@@ -605,7 +608,7 @@ export default function ReportsPage() {
                   : "border-surface-600 text-gray-400 hover:border-gray-500"
               }`}
             >
-              {text.allHosts} <span className="text-gray-600 ml-0.5">{reports.length}</span>
+              {text.allHosts} <span className="text-gray-500 ml-0.5">{reports.length}</span>
             </button>
             {targetsPresent.map((t) => (
               <button
@@ -619,7 +622,7 @@ export default function ReportsPage() {
                 title={t.id}
               >
                 <span className="font-mono text-green-400">{t.ip}</span>
-                <span className="text-gray-600 ml-1">{t.count}</span>
+                <span className="text-gray-500 ml-1">{t.count}</span>
               </button>
             ))}
           </div>
@@ -653,7 +656,7 @@ export default function ReportsPage() {
                   ) : (
                     <span className="font-mono text-brand-400">{g.label}</span>
                   )}
-                  <span className="text-gray-600">· {g.items.length}</span>
+                  <span className="text-gray-500">· {g.items.length}</span>
                 </div>
               )}
               <div className="space-y-1.5">
@@ -687,13 +690,13 @@ export default function ReportsPage() {
                         onClick={(e) => { e.stopPropagation(); handleDeleteReport(r); }}
                         aria-label={text.deleteReport}
                         title={text.deleteHint}
-                        className="ml-auto shrink-0 text-gray-600 hover:text-red-400 opacity-0 group-hover:opacity-100 p-0.5 focus:outline-none focus:opacity-100"
+                        className="ml-auto shrink-0 text-gray-500 hover:text-red-400 opacity-0 group-hover:opacity-100 p-0.5 focus:outline-none focus:opacity-100"
                       >
                         <Trash2 size={12} />
                       </button>
                     </div>
                     <p className="text-gray-300 line-clamp-2">{r.summary}</p>
-                    <p className="text-gray-600 text-[10px] mt-0.5 flex items-center gap-2">
+                    <p className="text-gray-500 text-[10px] mt-0.5 flex items-center gap-2">
                       <span>{r.id.slice(0, 8)}</span>
                       {r.target_ip && (
                         <span className="font-mono text-green-700">→ {r.target_ip}</span>

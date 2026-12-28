@@ -13,7 +13,7 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANTS: Record<Variant, string> = {
-  primary:   "bg-brand-600 hover:bg-brand-500 text-white border-transparent",
+  primary:   "bg-brand-400 hover:bg-brand-300 text-surface-900 font-semibold border-transparent",
   danger:    "bg-red-900 hover:bg-red-700 text-white border-transparent",
   secondary: "bg-surface-700 hover:bg-surface-600 text-gray-200 border-surface-500",
   ghost:     "bg-transparent hover:bg-surface-700 text-gray-300 border-transparent",
@@ -21,7 +21,7 @@ const VARIANTS: Record<Variant, string> = {
 
 const SIZES: Record<Size, string> = {
   xs: "text-[11px] px-2 py-1 gap-1",
-  sm: "text-xs px-3 py-1.5 gap-1.5",
+  sm: "text-xs px-3 py-2 gap-1.5",
   md: "text-sm px-4 py-2 gap-2",
 };
 

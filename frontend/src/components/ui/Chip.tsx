@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useLanguage } from "../../i18n";
 import { X } from "lucide-react";
 
 /**
@@ -18,11 +19,16 @@ export default function Chip({
   disabled?: boolean;
   className?: string;
 }) {
+  const {text} = useLanguage();
   const interactive = !!onClick && !disabled;
   return (
     <span
       onClick={interactive ? onClick : undefined}
       role={interactive ? "button" : undefined}
+      aria-pressed={interactive ? active : undefined}
+      onKeyDown={interactive ? e => {
+        if (e.target===e.currentTarget && (e.key==="Enter" || e.key===" ")) { e.preventDefault(); onClick?.(); }
+      } : undefined}
       tabIndex={interactive ? 0 : undefined}
       aria-disabled={disabled || undefined}
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
@@ -37,11 +43,9 @@ export default function Chip({
     >
       {children}
       {onRemove && !disabled && (
-        <X
-          size={12}
-          className="text-gray-500 hover:text-gray-200 cursor-pointer"
+        <button type="button" aria-label={text.removeTag} className="text-gray-500 hover:text-gray-200"
           onClick={(e) => { e.stopPropagation(); onRemove(); }}
-        />
+        ><X size={12}/></button>
       )}
     </span>
   );

@@ -167,12 +167,12 @@ export default function TFTree3D({ transforms, onPublish }: { transforms: RawTF[
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative h-[380px] bg-surface-900 border border-surface-700 rounded overflow-hidden">
-        <Canvas camera={{ position: [6, 6, 6], fov: 50 }} onCreated={({ camera }) => camera.up.set(0, 0, 1)}>
-          <color attach="background" args={["#0f1216"]} />
+      <div className="relative h-[380px] bg-surface-900 border border-surface-700 rounded-xl overflow-hidden">
+        <Canvas dpr={[1, 1.5]} camera={{ position: [6, 6, 6], fov: 50 }} onCreated={({ camera }) => camera.up.set(0, 0, 1)}>
+          <color attach="background" args={["#090e17"]} />
           <ambientLight intensity={0.7} />
           <pointLight position={[5, 5, 8]} intensity={0.6} />
-          <Grid args={[20, 20]} cellColor="#2a2f3a" sectionColor="#3a4150" fadeDistance={20} infiniteGrid />
+          <Grid args={[20, 20]} cellColor="#263449" sectionColor="#40536d" fadeDistance={20} infiniteGrid />
           {roots.map((r) => (
             <FrameGroup
               key={r}

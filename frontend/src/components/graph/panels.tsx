@@ -1,3 +1,4 @@
+import InspectorBody, {type Navigation} from "./InspectorBody";
 // Graph panels: target selector, detail drawer, overlay for
 // statistics and legend. Most are presentational (all data comes through props);
 // inline action panels (inject/call service/hijack
@@ -172,11 +173,12 @@ export function TargetPicker({
     );
   }
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex max-w-full gap-2 overflow-x-auto py-1 px-1">
       {targets.map((t) => (
         <button
           key={t.id}
           onClick={() => onSelect(t)}
+          aria-pressed={selectedId === t.id}
           title={t.ip}
           className={`flex items-center justify-between gap-1.5 w-[162px] shrink-0 px-3 py-1.5 rounded border text-xs transition-colors ${
             selectedId === t.id
@@ -499,8 +501,9 @@ function ActionHijackPanel({ target, actionName }: { target: Target; actionName:
 // ── Detail drawer ────────────────────────────────────────────────────────
 
 export function DetailDrawer({
-  node, graph, severity, target, onInspect, onClose, onPin, onProbeService, probingService,
+  nav, node, graph, severity, target, onInspect, onClose, onPin, onProbeService, probingService,
 }: {
+  nav: Navigation;
   node: Node | null;
   graph: ComputationGraph | null;
   severity: SeverityMap | null;
@@ -521,10 +524,12 @@ export function DetailDrawer({
 
   let title = "";
   let content: ReactNode = null;
+  let details: unknown;
   let sevTag: Severity | undefined;
 
   if (isRos) {
     const rosNode = graph.nodes.find((n) => n.name === node.id);
+    details = rosNode;
     title = text.graphNode;
     sevTag = severity?.nodes?.[node.id];
     content = (
@@ -535,7 +540,7 @@ export function DetailDrawer({
             <p className="text-[10px] text-gray-500 uppercase mb-1">{interpolate(text.graphPublishes, { count: rosNode.publishes.length })}</p>
             <div className="space-y-0.5 max-h-32 overflow-y-auto">
               {rosNode.publishes.map((t) => (
-                <p key={t} className="text-[10px] font-mono text-green-600 truncate">→ {t}</p>
+                <p key={t} className="text-[10px] font-mono text-green-300 truncate">→ {t}</p>
               ))}
             </div>
           </div>
@@ -556,6 +561,7 @@ export function DetailDrawer({
     const topicName = (node.id as string).replace(/^topic:/, "");
     const topicData = graph.topics.find((t) => t.name === topicName);
     if (!topicData) return null;
+    details = topicData;
     title = text.graphTopic;
     sevTag = severity?.topics?.[topicName];
     const canInspect = topicData.type && topicData.type !== "unknown";
@@ -567,7 +573,7 @@ export function DetailDrawer({
           <div>
             <p className="text-gray-500 uppercase mb-0.5">{interpolate(text.graphPublishers, { count: topicData.publishers.length })}</p>
             {topicData.publishers.map((p) => (
-              <p key={p} className="font-mono text-green-600 truncate">{p.split("/").pop()}</p>
+              <p key={p} className="font-mono text-green-300 truncate">{p.split("/").pop()}</p>
             ))}
             {topicData.publishers.length === 0 && <p className="text-gray-600">{text.none}</p>}
           </div>
@@ -606,6 +612,7 @@ export function DetailDrawer({
     const svcName = (node.id as string).replace(/^svc:/, "");
     const svc = graph.services.find((s) => s.name === svcName);
     if (!svc) return null;
+    details = svc;
     title = text.graphService;
     sevTag = severity?.services?.[svcName];
     content = (
@@ -647,6 +654,7 @@ export function DetailDrawer({
     const actName = (node.id as string).replace(/^act:/, "");
     const act = (graph.actions ?? []).find((a) => a.name === actName);
     if (!act) return null;
+    details = act;
     title = text.graphAction;
     content = (
       <>
@@ -674,21 +682,21 @@ export function DetailDrawer({
   }
 
   return (
-    <div className="w-72 border-l border-surface-600 bg-surface-800 flex flex-col h-full shrink-0">
+    <div className="absolute inset-y-0 right-0 z-20 w-full sm:w-80 lg:static border-l border-surface-600 bg-surface-800 flex flex-col h-full shrink-0">
       <div className="flex items-center justify-between px-3 py-2 border-b border-surface-700">
         <div className="flex items-center gap-2">
           <p className="text-xs font-semibold text-gray-200">{title}</p>
           {sevTag && (
             <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${SEV_BG[sevTag]}`}>
-              {sevTag.toUpperCase()}
+              {text[sevTag].toUpperCase()}
             </span>
           )}
         </div>
-        <button onClick={onClose} className="text-gray-500 hover:text-gray-200">
+        <button aria-label={text.close} onClick={onClose} className="p-2 text-gray-500 hover:text-gray-200">
           <X size={14} />
         </button>
       </div>
-      <div className="flex-1 overflow-auto p-3 text-xs">{content}</div>
+      <InspectorBody node={node} targetId={target?.id} details={details} nav={nav}>{content}</InspectorBody>
     </div>
   );
 }
@@ -727,29 +735,29 @@ export function StatsOverlay({
   }
 
   return (
-    <div className="absolute top-2 left-2 z-10 bg-surface-900/90 border border-surface-600 rounded px-3 py-2 text-[10px] space-y-1 backdrop-blur-sm">
+    <div className="hidden xl:block shrink-0 px-3 py-2 text-[10px] space-y-1 backdrop-blur-sm">
       <div className="flex gap-3 text-gray-400">
         <span><span className="text-green-400">{pubOnly}</span> pub</span>
         <span><span className="text-purple-400">{mixed}</span> pub·sub</span>
         <span><span className="text-blue-400">{subOnly}</span> sub</span>
         {isolated > 0 && <span><span className="text-gray-500">{isolated}</span> {text.graphIsolated}</span>}
-        <span className="text-yellow-400">{graph.topics.length}</span>
-        <span className="text-yellow-700">{text.graphTopicsLower}</span>
-        <span className="text-orange-400">{graph.services.length}</span>
-        <span className="text-orange-700">{text.graphServicesAbbr}</span>
+        <span className="text-cyan-400">{graph.topics.length}</span>
+        <span className="text-cyan-300">{text.graphTopicsLower}</span>
+        <span className="text-violet-400">{graph.services.length}</span>
+        <span className="text-violet-300">{text.graphServicesAbbr}</span>
         {graph.actions && graph.actions.length > 0 && (
           <>
-            <span className="text-pink-400">{graph.actions.length}</span>
-            <span className="text-pink-700">act</span>
+            <span className="text-amber-400">{graph.actions.length}</span>
+            <span className="text-amber-300">act</span>
           </>
         )}
       </div>
       {severity?.overall && (
-        <div className="flex gap-1.5 pt-1 border-t border-surface-700">
+        <div className="flex gap-1.5 pt-1 border-t border-surface-600">
           {(["critical", "high", "medium", "low", "info"] as const).map((s) =>
             sevCount[s] > 0 ? (
               <span key={s} className={`px-1.5 py-0.5 rounded font-bold ${SEV_BG[s]}`}>
-                {sevCount[s]} {s}
+                {sevCount[s]} {text[s]}
               </span>
             ) : null
           )}
@@ -763,22 +771,17 @@ export function StatsOverlay({
 
 export function Legend() {
   const { text } = useLanguage();
-  // top-right: React Flow controls are in the bottom-left. Tested
-  // bottom-right, but on narrow viewports the panel (semi-opaque background +
-  // blur, justify-end) still takes up most of the width even though the chips
-  // are on the right — that background still covered the Controls. top-right
-  // does not overlap anything else on the canvas at any size.
   return (
-    <div className="absolute top-2 right-2 z-10 bg-surface-900/90 border border-surface-600 rounded px-3 py-2 flex gap-2 sm:gap-3 text-[10px] backdrop-blur-sm flex-wrap max-w-[calc(100%-32px)] justify-end">
+    <div className="flex shrink-0 px-3 py-2 gap-3 text-[11px] text-gray-300">
       <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-500" />Pub</span>
       <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" />Sub</span>
       <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-purple-500" />P+S</span>
-      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-yellow-500" />{text.graphTopicLegend}</span>
-      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-500" />{text.graphServiceLegend}</span>
-      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-pink-500" />{text.graphAction}</span>
+      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-cyan-500" />{text.graphTopicLegend}</span>
+      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-violet-500" />{text.graphServiceLegend}</span>
+      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" />{text.graphAction}</span>
       <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-green-500 inline-block" />{text.graphPublishesLegend}</span>
       <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-blue-500 inline-block" />{text.graphSubscribesLegend}</span>
-      <span className="flex items-center gap-1"><span className="w-3 h-0.5 inline-block" style={{ borderTop: "1.5px dashed #f97316" }} />{text.graphProvidesLegend}</span>
+      <span className="flex items-center gap-1"><span className="w-3 h-0.5 inline-block" style={{ borderTop: "1.5px dashed #a78bfa" }} />{text.graphProvidesLegend}</span>
       <span className="flex items-center gap-1" title={text.graphRosarioNodeLegend}>
         <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ border: "1.5px dashed #f59e0b" }} />ROSario
       </span>

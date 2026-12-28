@@ -82,7 +82,7 @@ export default function TriagePage() {
     <div className="flex flex-col gap-4 h-full">
       <div className="bg-surface-800 border border-surface-600 rounded-lg p-3 flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
+          <h1 className="text-lg tracking-tight font-semibold text-gray-200 flex items-center gap-2">
             <ListChecks size={15} className="text-brand-400" /> {text.triageTitle}
           </h1>
           <p className="text-[11px] text-gray-500 mt-0.5">

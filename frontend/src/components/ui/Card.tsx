@@ -10,7 +10,7 @@ interface Props {
 /** Container with standard theme chrome: bg-surface-800, border, rounded. */
 export default function Card({ children, className = "", padding = "p-4" }: Props) {
   return (
-    <div className={`bg-surface-800 border border-surface-600 rounded-lg ${padding} ${className}`}>
+    <div className={`min-w-0 bg-surface-800 border border-surface-600 rounded-xl shadow-sm ${padding} ${className}`}>
       {children}
     </div>
   );

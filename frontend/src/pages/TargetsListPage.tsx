@@ -1,3 +1,5 @@
+import {usePageFilter} from "../hooks/usePageFilter";
+import LoadError from "../components/ui/LoadError";
 import { useLanguage } from "../i18n";
 import { interpolate } from "../i18n/catalog";
 import { useEffect, useMemo, useState } from "react";
@@ -48,13 +50,13 @@ export default function TargetsListPage() {
   const setSelectedTarget = useStore((s) => s.setSelectedTarget);
   const quickScan = useQuickScan();
 
-  const { data: targets = [], isLoading: loading } = useTargets();
+  const { data: targets = [], isLoading: loading, isError, refetch } = useTargets();
   const { data: aggFindings = [] } = useAggregateFindings();
   const { data: reports = [] } = useReports();
   const [searchParams] = useSearchParams();
-  const [query, setQuery] = useState("");
-  const [filterRos, setFilterRos] = useState<"all" | "1" | "2" | "1+2" | "unknown">("all");
-  const [sort, setSort] = useState<SortKey>("risk");
+  const [query, setQuery] = usePageFilter<string>("TargetsListPage.query","");
+  const [filterRos, setFilterRos] = usePageFilter<"all" | "1" | "2" | "1+2" | "unknown">("targets.ros","all");
+  const [sort, setSort] = usePageFilter<SortKey>("targets.sort","risk");
   const [view, setView] = useState<"list" | "topology">(
     searchParams.get("view") === "topology" ? "topology" : "list",
   );
@@ -131,6 +133,7 @@ export default function TargetsListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targets, postureByIp]);
 
+  if (isError) return <LoadError retry={refetch}/>;
   const open = (t: Target) => { setSelectedTarget(t); navigate(`/target/${t.id}`); };
 
   return (
@@ -149,11 +152,12 @@ export default function TargetsListPage() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              aria-label={text.targetSearch}
               placeholder={text.targetSearch}
               className="pl-6 pr-2 py-1 text-xs bg-surface-800 border border-surface-600 rounded text-gray-200 focus:border-brand-500 focus:outline-none w-56"
             />
           </div>
-          <div className="flex items-center border border-surface-600 rounded overflow-hidden text-xs">
+          <div className="flex flex-wrap items-center border border-surface-600 rounded-lg overflow-hidden text-xs">
             {(["all","1","2","1+2","unknown"] as const).map((v) => {
               const label = v === "all" ? `${text.all} (${targets.length})`
                 : v === "unknown" ? `? (${rosCounts.unknown})`
@@ -163,7 +167,7 @@ export default function TargetsListPage() {
                 <button
                   key={v}
                   type="button"
-                  onClick={() => setFilterRos(v)}
+                  aria-pressed={active} onClick={() => setFilterRos(v)}
                   className={`px-2 py-1 ${active ? "bg-brand-700 text-white" : "text-gray-400 hover:text-gray-200"}`}
                 >
                   {label}
@@ -172,12 +176,12 @@ export default function TargetsListPage() {
             })}
           </div>
           {view === "list" && (
-            <div className="flex items-center border border-surface-600 rounded overflow-hidden text-xs">
+            <div className="flex flex-wrap items-center border border-surface-600 rounded-lg overflow-hidden text-xs">
               {([["risk",text.targetRisk],["ip","IP"],["ports",text.ports]] as [SortKey, string][]).map(([v, label]) => (
                 <button
                   key={v}
                   type="button"
-                  onClick={() => setSort(v)}
+                  aria-pressed={sort===v} onClick={() => setSort(v)}
                   className={`px-2 py-1 ${sort === v ? "bg-brand-700 text-white" : "text-gray-400 hover:text-gray-200"}`}
                   title={interpolate(text.sortTargets, { field: label })}
                 >
@@ -207,7 +211,7 @@ export default function TargetsListPage() {
             {interpolate(text.targetCriticalCount, { count: number.format(summary.withCrit) })}
           </span>
           {summary.evaluated < targets.length && (
-            <span className="text-gray-600">{interpolate(text.targetPendingCount, { count: number.format(targets.length - summary.evaluated) })}</span>
+            <span className="text-gray-500">{interpolate(text.targetPendingCount, { count: number.format(targets.length - summary.evaluated) })}</span>
           )}
         </div>
       )}
@@ -247,17 +251,16 @@ export default function TargetsListPage() {
               ? { critical: "border-l-red-500", high: "border-l-orange-500", medium: "border-l-yellow-500", low: "border-l-blue-500", info: "border-l-gray-500" }[posture.worst]
               : "border-l-surface-600";
             return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => open(t)}
-              className={`text-left bg-surface-800 border border-surface-600 border-l-2 ${accent} hover:border-brand-500 hover:bg-surface-700/60 rounded-lg p-3 transition-colors group`}
-              title={text.targetProfileHint}
+            <article key={t.id}
+              className={`relative min-w-0 bg-surface-800 border border-surface-600 border-l-2 ${accent} hover:border-brand-500 hover:bg-surface-700/60 rounded-xl p-4 transition-colors group`}
             >
               <div className="flex items-center justify-between mb-1.5">
                 <span className="font-mono font-bold text-green-400 text-sm inline-flex items-center gap-1.5">
-                  {t.ip}
-                  <CopyButton value={t.ip} label={text.copyIp} className="opacity-0 group-hover:opacity-100" size={11} />
+                  <button type="button" onClick={()=>open(t)} title={text.targetProfileHint}
+                    className="after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-brand-400">
+                    {t.ip}
+                  </button>
+                  <CopyButton value={t.ip} label={text.copyIp} className="relative p-1" size={11} />
                   {t.last_reachable === true && (
                     <span title={text.lastReachable}><Wifi size={10} className="text-green-500" /></span>
                   )}
@@ -269,12 +272,12 @@ export default function TargetsListPage() {
                   {posture ? (
                     <span
                       className={`font-mono font-bold text-xs ${scoreColor(posture.score)}`}
-                      title={`Security score ${posture.score}/100`}
+                      title={`${text.graphScore} ${posture.score}/100`}
                     >
                       {posture.score}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-gray-600" title={text.noAssessment}>{text.notAssessedShort}</span>
+                    <span className="text-[10px] text-gray-500" title={text.noAssessment}>{text.notAssessedShort}</span>
                   )}
                   <ArrowRight size={12} className="text-gray-500 group-hover:text-brand-400 transition-colors" />
                 </div>
@@ -328,32 +331,32 @@ export default function TargetsListPage() {
                 <p className="text-[10px] text-gray-500 font-mono mt-0.5">
                   {t.extra_info.mac}
                   {t.extra_info.rtt_ms !== undefined && (
-                    <span className="ml-2 text-gray-600">{t.extra_info.rtt_ms}ms</span>
+                    <span className="ml-2 text-gray-500">{t.extra_info.rtt_ms}ms</span>
                   )}
                 </p>
               )}
-              <div className="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-surface-700 text-[10px]">
-                <span
+              <div className="relative flex flex-wrap items-center justify-end gap-3 mt-2 pt-2 border-t border-surface-700 text-xs">
+                <button type="button"
                   className={`flex items-center gap-0.5 cursor-pointer ${quickScan.isLaunching(t.id) ? "text-emerald-400 animate-pulse" : "text-gray-500 hover:text-emerald-400"}`}
                   onClick={(e) => { e.stopPropagation(); quickScan.run(t); }}
             title={text.quickScanTitle}
                 >
             <Gauge size={10} /> {text.quickScan}
-                </span>
-                <span
+                </button>
+                <button type="button"
                   className="flex items-center gap-0.5 text-gray-500 hover:text-blue-400 cursor-pointer"
                   onClick={(e) => { e.stopPropagation(); setSelectedTarget(t); navigate(`/graph/${t.id}`); }}
                 >
                   <NetworkIcon size={10} /> {text.graphShort}
-                </span>
-                <span
+                </button>
+                <button type="button"
                   className="flex items-center gap-0.5 text-gray-500 hover:text-red-400 cursor-pointer"
                   onClick={(e) => { e.stopPropagation(); setSelectedTarget(t); navigate("/audit"); }}
                 >
-                  <Swords size={10} /> Atacar
-                </span>
+                  <Swords size={10} /> {text.audits}
+                </button>
               </div>
-            </button>
+            </article>
             );
           })}
         </div>

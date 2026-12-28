@@ -16,33 +16,16 @@ import { type Severity } from "../ui";
  *   └─ Namespace structure (accordion)  ──────────┘
  */
 
-const SEV_NUM: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
-const SEV_BG: Record<Severity, string> = {
-  critical: "bg-red-900 text-red-200",
-  high:     "bg-orange-900 text-orange-200",
-  medium:   "bg-yellow-900 text-yellow-200",
-  low:      "bg-blue-900 text-blue-200",
-  info:     "bg-surface-700 text-gray-300",
-};
-const SEV_DOT: Record<Severity, string> = {
-  critical: "bg-red-500",
-  high:     "bg-orange-500",
-  medium:   "bg-yellow-500",
-  low:      "bg-blue-500",
-  info:     "bg-gray-500",
-};
-
-function namespaceOf(name: string): string {
-  const parts = name.split("/").filter(Boolean);
-  if (parts.length <= 1) return "/";
-  return "/" + parts[0];
-}
+import { SEVERITY_RANK as SEV_NUM, SEVERITY_BG as SEV_BG, SEVERITY_DOT as SEV_DOT } from "../ui/severity";
+import { namespaceOf } from "./nodeCards";
 
 interface Props {
   graph: ComputationGraph;
   severity: SeverityMap | null;
   /** Text filter shared with graph view: filters by name and type. */
   searchQuery?: string;
+  visibleIds: Set<string>;
+  selectedId?: string;
   onSelectItem?: (item: { kind: "node" | "topic" | "service" | "action"; name: string }) => void;
 }
 
@@ -57,7 +40,7 @@ interface FlatItem {
   fullType?: string;
 }
 
-export default function GraphListView({ graph, severity, searchQuery = "", onSelectItem }: Props) {
+export default function GraphListView({ graph, severity, searchQuery = "", visibleIds, selectedId, onSelectItem }: Props) {
   const { text } = useLanguage();
   // Build a flat list with resolved metadata and severity.
   const allItems: FlatItem[] = useMemo(() => {
@@ -72,7 +55,7 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
     const svcProviders = new Set(graph.services.flatMap((s) => s.providers ?? []));
     const allNodeNames = new Set<string>([
       ...graph.nodes.map((n) => n.name),
-      ...pubSet, ...subSet, ...svcProviders,
+      ...pubSet, ...subSet, ...svcProviders, ...(graph.actions ?? []).flatMap(a=>[...a.clients,...a.servers]),
     ]);
 
     // Actual per-node counts from topics (covers nodes not listed in graph.nodes).
@@ -83,8 +66,9 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
       for (const s of t.subscribers) subCount.set(s, (subCount.get(s) ?? 0) + 1);
     }
 
+    const nodes = new Map(graph.nodes.map(n=>[n.name,n]));
     for (const name of allNodeNames) {
-      const node = graph.nodes.find((n) => n.name === name);
+      const node = nodes.get(name);
       const pubs = node?.publishes?.length ?? pubCount.get(name) ?? 0;
       const subs = node?.subscribes?.length ?? subCount.get(name) ?? 0;
       out.push({
@@ -112,7 +96,7 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
         name: s.name,
         ns: namespaceOf(s.name),
         severity: severity?.services?.[s.name],
-        meta: `${(s.providers ?? []).length} provider${(s.providers?.length ?? 0) === 1 ? "" : "s"}`,
+        meta: interpolate(text.graphProviders,{count:s.providers?.length ?? 0}),
         fullType: s.type,
       });
     }
@@ -121,21 +105,21 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
         kind: "action",
         name: a.name,
         ns: namespaceOf(a.name),
-        meta: `${a.servers.length} srv · ${a.clients.length} client${a.clients.length === 1 ? "" : "s"}`,
+        meta: [interpolate(text.graphServers,{count:a.servers.length}), interpolate(text.graphClients,{count:a.clients.length})].join(" · "),
         fullType: a.type,
       });
     }
     return out;
-  }, [graph, severity]);
+  }, [graph, severity,text]);
 
   // Search filter (same input as graph view): by name or type.
+  const itemId = (it:FlatItem) => ({node:"",topic:"topic:",service:"svc:",action:"act:"}[it.kind]+it.name);
   const q = searchQuery.trim().toLowerCase();
   const items = useMemo(() => {
-    if (!q) return allItems;
     return allItems.filter(
-      (it) => it.name.toLowerCase().includes(q) || (it.fullType ?? "").toLowerCase().includes(q),
+      (it) => visibleIds.has(itemId(it)) && (!q || it.name.toLowerCase().includes(q) || (it.fullType ?? "").toLowerCase().includes(q)),
     );
-  }, [allItems, q]);
+  }, [allItems, q, visibleIds]);
 
   // Aggregated summary
   const counts = useMemo(() => {
@@ -190,9 +174,9 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
       {/* Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <StatCard icon={<Network size={14} />} label={text.graphNodes}     value={counts.kind.node}    color="text-brand-400" />
-        <StatCard icon={<Radio size={14} />}   label={text.graphTopics}   value={counts.kind.topic}   color="text-yellow-400" />
-        <StatCard icon={<Cog size={14} />}     label={text.graphServices} value={counts.kind.service} color="text-orange-400" />
-        <StatCard icon={<Zap size={14} />}     label={text.graphActions}   value={counts.kind.action}  color="text-pink-400" />
+        <StatCard icon={<Radio size={14} />}   label={text.graphTopics}   value={counts.kind.topic}   color="text-cyan-300" />
+        <StatCard icon={<Cog size={14} />}     label={text.graphServices} value={counts.kind.service} color="text-violet-300" />
+        <StatCard icon={<Zap size={14} />}     label={text.graphActions}   value={counts.kind.action}  color="text-amber-300" />
       </div>
 
       {/* Severity bar */}
@@ -222,11 +206,11 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
                 <button
                   type="button"
                   onClick={() => onSelectItem?.({ kind: it.kind, name: it.name })}
-                  className="w-full flex items-center gap-2 text-xs hover:bg-surface-700/40 rounded px-1 py-0.5 text-left"
+                  aria-pressed={selectedId===itemId(it)} className="aria-pressed:bg-brand-900 w-full flex items-center gap-2 text-xs hover:bg-surface-700/40 rounded px-1 py-0.5 text-left"
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${SEV_DOT[it.severity!]}`} />
                   <span className={`text-[9px] font-bold uppercase ${SEV_BG[it.severity!]} px-1 rounded`}>
-                    {it.kind}
+                    {{node:text.graphNode,topic:text.graphTopic,service:text.graphService,action:text.graphAction}[it.kind]}
                   </span>
                   <span className="font-mono text-gray-200 truncate flex-1 min-w-0">{it.name}</span>
                   <span className="text-gray-500 text-[10px] shrink-0">{it.meta}</span>
@@ -271,7 +255,7 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
                   <span className={`w-1.5 h-1.5 rounded-full ${SEV_DOT[worstSev]}`} />
                 )}
                 <span className="flex-1" />
-                <span className="text-[10px] text-gray-600 flex gap-2">
+                <span className="text-[10px] text-gray-500 flex gap-2">
                   {byKind.node.length    > 0 && <span>N:{byKind.node.length}</span>}
                   {byKind.topic.length   > 0 && <span>T:{byKind.topic.length}</span>}
                   {byKind.service.length > 0 && <span>S:{byKind.service.length}</span>}
@@ -298,7 +282,7 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
                               <button
                                 type="button"
                                 onClick={() => onSelectItem?.({ kind: it.kind, name: it.name })}
-                                className="w-full flex items-center gap-2 text-xs hover:bg-surface-700/40 rounded px-1 py-0.5 text-left"
+                                aria-pressed={selectedId===itemId(it)} className="aria-pressed:bg-brand-900 w-full flex items-center gap-2 text-xs hover:bg-surface-700/40 rounded px-1 py-0.5 text-left"
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.severity ? SEV_DOT[it.severity] : "bg-surface-600"}`} />
                                 <span className="font-mono text-gray-200 truncate flex-1 min-w-0" title={it.name}>
@@ -313,7 +297,7 @@ export default function GraphListView({ graph, severity, searchQuery = "", onSel
                                     {it.fullType}
                                   </span>
                                 )}
-                                <span className="text-[10px] text-gray-600 whitespace-nowrap shrink-0">{it.meta}</span>
+                                <span className="text-[10px] text-gray-500 whitespace-nowrap shrink-0">{it.meta}</span>
                               </button>
                             </li>
                           ))}

@@ -30,17 +30,17 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-surface-900 flex overflow-y-auto p-4">
+    <div className="fixed inset-0 z-[100] bg-surface-900 bg-[radial-gradient(ellipse_at_top,#103849,transparent_65%)] flex overflow-y-auto p-4">
       <form
         onSubmit={handleSubmit}
-        className="m-auto w-full max-w-sm bg-surface-800 border border-surface-600 rounded-xl p-6 shadow-xl"
+        className="m-auto w-full max-w-sm bg-surface-800 border border-surface-600 rounded-2xl p-7 shadow-2xl"
       >
         <div className="flex items-center flex-wrap gap-2 mb-2">
-          <Shield className="text-brand-500" size={22} />
-          <span className="text-lg font-bold tracking-wider text-brand-500">ROSario</span>
+          <Shield className="text-brand-300" size={22} />
+          <span className="text-lg font-bold tracking-wider text-brand-300">ROSario</span>
           <div className="ml-auto"><LanguageSelector /></div>
         </div>
-        <p className="text-xs text-gray-300 mb-5">
+        <p className="text-sm leading-relaxed text-gray-300 mb-6">
           {text.access}
         </p>
 

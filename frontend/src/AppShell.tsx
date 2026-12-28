@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Routes, Route, Navigate, Link } from "react-router-dom";
 import { KeyRound } from "lucide-react";
 import { useLanguage } from "./i18n";
@@ -46,16 +46,19 @@ function DefaultPasswordBanner() {
 
 /** Full app, after selecting a session. */
 export default function AppShell() {
+  const {text} = useLanguage();
+  const [palette,setPalette] = useState(false);
   const usingDefaultPassword = useStore((s) => s.usingDefaultPassword);
   return (
-    <div className="flex flex-col h-screen overflow-hidden">
+    <div className="flex flex-col h-dvh overflow-hidden">
       {usingDefaultPassword && <DefaultPasswordBanner />}
       {/* pb-7: space for the collapsed ActivityDrawer (h-7) */}
       <div className="flex flex-1 min-h-0 overflow-hidden pb-7">
+        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-surface-800 focus:p-3">{text.skipMain}</a>
         <Sidebar />
         <div className="flex flex-col flex-1 overflow-hidden">
-          <TopBar />
-          <main className="flex-1 overflow-auto p-3 sm:p-6">
+          <TopBar onSearch={()=>setPalette(true)} />
+          <main id="main" tabIndex={-1} className="flex-1 overflow-auto p-3 sm:p-6">
             <Suspense fallback={<PageFallback />}>
               <Routes>
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -83,7 +86,7 @@ export default function AppShell() {
         </div>
       </div>
       <ActivityDrawer />
-      <KeyboardShortcuts />
+      <KeyboardShortcuts open={palette} setOpen={setPalette} />
       <AuditNotifier />
     </div>
   );

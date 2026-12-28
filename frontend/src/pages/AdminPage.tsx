@@ -113,7 +113,7 @@ export default function AdminPage() {
 
       {/* Workers */}
       <Card>
-        <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-3">
+        <h2 className="text-base font-semibold text-gray-100 flex items-center gap-2 mb-3">
           <Server size={14} /> {text.workers} <span className="text-gray-500 text-xs font-normal">({workers.length})</span>
         </h2>
         {workers.length === 0 ? (
@@ -122,7 +122,7 @@ export default function AdminPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-[10px] text-gray-500 uppercase tracking-wider">
+                <tr className="text-xs text-gray-500 uppercase tracking-wider">
                   <th className="text-left pb-1.5 pr-3">{text.name}</th>
                   <th className="text-left pb-1.5 pr-3">{text.status}</th>
                   <th className="text-left pb-1.5 pr-3">ROS</th>
@@ -146,7 +146,7 @@ export default function AdminPage() {
                     <td className="py-1.5 pr-3 text-right font-mono text-gray-200">{w.concurrency ?? "?"}</td>
                     <td className="py-1.5 pr-3 text-right font-mono">{w.active_tasks}</td>
                     <td className="py-1.5 pr-3 text-right font-mono text-gray-500">{w.reserved_tasks}</td>
-                    <td className="py-1.5 pr-3 text-right font-mono text-gray-600">{w.pid ?? "?"}</td>
+                    <td className="py-1.5 pr-3 text-right font-mono text-gray-500">{w.pid ?? "?"}</td>
                     <td className="py-1.5 text-right">
                       <Button
                         variant="secondary"
@@ -171,7 +171,7 @@ export default function AdminPage() {
 
       {/* Redis */}
       <Card>
-        <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-3">
+        <h2 className="text-base font-semibold text-gray-100 flex items-center gap-2 mb-3">
           <Database size={14} /> Redis
         </h2>
         {!redis ? (
@@ -180,29 +180,29 @@ export default function AdminPage() {
           <>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-4">
               <div>
-                <p className="text-[10px] text-gray-500 uppercase">{text.usedMemory}</p>
+                <p className="text-xs text-gray-500 uppercase">{text.usedMemory}</p>
                 <p className="font-mono text-lg text-gray-200">{redis.used_memory_human}</p>
                 {redis.maxmemory_bytes && (
-                  <p className="text-[10px] text-gray-600">{interpolate(text.memoryLimit, { size: fmtBytes(redis.maxmemory_bytes, language) })}</p>
+                  <p className="text-xs text-gray-500">{interpolate(text.memoryLimit, { size: fmtBytes(redis.maxmemory_bytes, language) })}</p>
                 )}
               </div>
               <div>
-                <p className="text-[10px] text-gray-500 uppercase">{text.totalKeys}</p>
+                <p className="text-xs text-gray-500 uppercase">{text.totalKeys}</p>
                 <p className="font-mono text-lg text-gray-200">{number(redis.keys_total)}</p>
-                <p className="text-[10px] text-gray-600">{interpolate(text.keysWithTTL, { count: number(redis.keys_with_ttl) })}</p>
+                <p className="text-xs text-gray-500">{interpolate(text.keysWithTTL, { count: number(redis.keys_with_ttl) })}</p>
               </div>
               <div>
-                <p className="text-[10px] text-gray-500 uppercase">{text.avgTTL}</p>
+                <p className="text-xs text-gray-500 uppercase">{text.avgTTL}</p>
                 <p className="font-mono text-lg text-gray-200">{fmtSecs(redis.avg_ttl_seconds)}</p>
               </div>
             </div>
-            <h3 className="text-[10px] text-gray-500 uppercase tracking-wider mb-1.5">{text.purgeTitle}</h3>
+            <h3 className="text-xs text-gray-500 uppercase tracking-wider mb-1.5">{text.purgeTitle}</h3>
             <div className="space-y-1.5">
               {(Object.entries(redis.breakdown) as [PurgePatternLabel, { pattern: string; count: number }][]).map(([key, b]) => (
                 <div key={key} className="flex items-center gap-3 text-xs">
                   <div className="flex-1 min-w-0">
-                    <p className="text-gray-300">{text[key] ?? key} <span className="text-gray-600">· {interpolate(text.keyCount, { count: number(b.count) })}</span></p>
-                    <p className="font-mono text-[10px] text-gray-600 truncate">{b.pattern}</p>
+                    <p className="text-gray-300">{text[key] ?? key} <span className="text-gray-500">· {interpolate(text.keyCount, { count: number(b.count) })}</span></p>
+                    <p className="font-mono text-xs text-gray-500 truncate">{b.pattern}</p>
                   </div>
                   <Button
                     variant="secondary"
@@ -226,7 +226,7 @@ export default function AdminPage() {
       {/* Orphan sessions + recent errors */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-3">
+          <h2 className="text-base font-semibold text-gray-100 flex items-center gap-2 mb-3">
             <Skull size={14} /> {text.orphanTitle}
             <span className="text-gray-500 text-xs font-normal">({orphans?.count ?? "?"})</span>
           </h2>
@@ -241,14 +241,14 @@ export default function AdminPage() {
                   <div key={o.id} className="flex items-center gap-2">
                     <Badge tone="warning">{text.audit.toUpperCase()}</Badge>
                     <span className="font-mono text-brand-400">{o.module_name}</span>
-                    <span className="text-gray-600 ml-auto">{o.celery_state} · {fmtSecs(o.age_seconds)}</span>
+                    <span className="text-gray-500 ml-auto">{o.celery_state} · {fmtSecs(o.age_seconds)}</span>
                   </div>
                 ))}
                 {orphans.scans.slice(0, 5).map((o) => (
                   <div key={o.id} className="flex items-center gap-2">
                     <Badge tone="warning">{text.scan.toUpperCase()}</Badge>
                     <span className="font-mono text-brand-400">{o.cidr}</span>
-                    <span className="text-gray-600 ml-auto">{o.celery_state} · {fmtSecs(o.age_seconds)}</span>
+                    <span className="text-gray-500 ml-auto">{o.celery_state} · {fmtSecs(o.age_seconds)}</span>
                   </div>
                 ))}
               </div>
@@ -268,7 +268,7 @@ export default function AdminPage() {
         </Card>
 
         <Card>
-          <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-3">
+          <h2 className="text-base font-semibold text-gray-100 flex items-center gap-2 mb-3">
             <AlertTriangle size={14} /> {text.recentErrors}
             <span className="text-gray-500 text-xs font-normal">({errors.length})</span>
           </h2>
@@ -283,7 +283,7 @@ export default function AdminPage() {
                     e.level === "error" ? "border-red-500 text-red-300" : "border-yellow-500 text-yellow-300"
                   }`}
                 >
-                  <p className="text-[10px] text-gray-500">
+                  <p className="text-xs text-gray-500">
                     {e.timestamp.slice(11, 19)} · {e.source.toUpperCase()}
                   </p>
                   <p className="break-all">{e.message}</p>
@@ -342,7 +342,7 @@ function ChangePasswordCard() {
 
   return (
     <Card>
-      <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2 mb-3">
+      <h2 className="text-base font-semibold text-gray-100 flex items-center gap-2 mb-3">
         <KeyRound size={14} /> {text.security}
       </h2>
       {usingDefaultPassword && (

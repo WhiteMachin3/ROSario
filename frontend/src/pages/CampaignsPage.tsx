@@ -1,3 +1,4 @@
+import EmptyState from "../components/ui/EmptyState";
 import { SEVERITY_BG } from "../components/ui/severity";
 import { useCampaigns } from "../hooks/useCampaigns";
 import DeleteCampaignDialog from "../components/ui/DeleteCampaignDialog";
@@ -16,7 +17,7 @@ import { ConfirmModal } from "../components/ui";
 const statusColor: Record<string, string> = {
   active: "text-green-400",
   closed: "text-gray-500",
-  archived: "text-gray-600",
+  archived: "text-gray-400",
 };
 
 export default function CampaignsPage() {
@@ -171,10 +172,10 @@ export default function CampaignsPage() {
 
   return (
     <div className="space-y-4 max-w-5xl">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="flex items-center gap-2">
-          <Layers size={16} className="text-brand-500" />
-          <h2 className="text-sm font-semibold text-gray-200">
+          <Layers size={16} className="text-brand-400" />
+          <h2 className="text-lg font-semibold text-gray-100">
             {text.sessionTitle}
             {!loading && (
               <span className="ml-2 text-xs font-normal text-gray-500">
@@ -249,7 +250,7 @@ export default function CampaignsPage() {
         </p>
       )}
       {!loading && !failed && campaigns.length === 0 && !creating && (
-        <p className="text-xs text-gray-500 italic">{text.sessionEmpty}</p>
+        <EmptyState icon={<Layers size={20}/>} title={text.sessionEmpty}/>
       )}
 
       <div className="space-y-2">
@@ -259,7 +260,7 @@ export default function CampaignsPage() {
             <div
               key={c.id}
               className={`border rounded-lg p-4 transition-colors ${
-                c.is_active ? "border-brand-600 bg-surface-800" : "border-surface-600 bg-surface-800/50"
+                c.is_active ? "border-brand-600 bg-surface-800 shadow-[inset_3px_0_0_#22d3ee]" : "border-surface-600 bg-surface-800/50"
               }`}
             >
               <div className="flex flex-col lg:flex-row items-start justify-between gap-3">

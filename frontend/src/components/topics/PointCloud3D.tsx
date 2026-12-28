@@ -59,10 +59,10 @@ function Points({ xyzBase64, intensityBase64 }: Pick<Props, "xyzBase64" | "inten
 
 export default function PointCloud3D({ xyzBase64, intensityBase64 }: Props) {
   return (
-    <Canvas camera={{ position: [4, 4, 4], fov: 50 }} dpr={[1, 1.5]}>
-      <color attach="background" args={["#0f1216"]} />
+    <Canvas frameloop="demand" camera={{ position: [4, 4, 4], fov: 50 }} dpr={[1, 1.5]}>
+      <color attach="background" args={["#090e17"]} />
       <ambientLight intensity={0.4} />
-      <Grid args={[20, 20]} cellColor="#2a2f3a" sectionColor="#3a4150" fadeDistance={20} infiniteGrid />
+      <Grid args={[20, 20]} cellColor="#263449" sectionColor="#40536d" fadeDistance={20} infiniteGrid />
       <Points xyzBase64={xyzBase64} intensityBase64={intensityBase64} />
       <OrbitControls makeDefault enableDamping dampingFactor={0.1} />
       <GizmoHelper alignment="bottom-right" margin={[60, 60]}>

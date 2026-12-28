@@ -20,24 +20,10 @@ import {
 
 // ── Dagre auto-layout ────────────────────────────────────────────────────
 
-const NODE_WIDTH = 210;
-const NODE_HEIGHT = 70;
+import { CARD_WIDTH as NODE_WIDTH, cardHeight } from "./routing";
 
-/**
- * Known layout limitation: edges use `type: "smoothstep"` (React Flow) without
- * node-aware routing — dagre only chooses each node's rank/order and does not
- * calculate bend points that avoid intermediate cards. In very dense graphs,
- * an edge may visually cross a node that is neither its source nor target.
- * `resolveOverlaps` and the extra spacing below reduce the likelihood by
- * adding room, but do not eliminate it. The complete solution would be to
- * migrate to `elkjs` (`org.eclipse.elk.layered` with
- * `edgeRouting: ORTHOGONAL`), which supports node-aware bend points and better
- * crossing minimization — but this adds a dependency and requires rewriting
- * `applyDagreLayout` and revalidating all four use cases (normal graph,
- * namespace clustering, fullscreen, and search dimming). Documented, not
- * implemented.
- */
-
+// Fallback for environments where the ELK worker cannot load. Dagre orders
+// the cards but React Flow's smoothstep edges may cross intermediate nodes.
 export function applyDagreLayout(nodes: Node[], edges: Edge[]): Node[] {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
@@ -67,18 +53,13 @@ export function applyDagreLayout(nodes: Node[], edges: Edge[]): Node[] {
     const h = cardHeight(n);
     return {
       ...n,
+      width:NODE_WIDTH, height:h,
       position: { x: p.x - NODE_WIDTH / 2, y: p.y - h / 2 },
       sourcePosition: Position.Right,
       targetPosition: Position.Left,
     };
   });
   return resolveOverlaps(spreadDenseRanks(laidOut));
-}
-
-/** Actual rendered card height for this node type (see nodeCards.tsx). */
-function cardHeight(n: Node): number {
-  if (n.type === "topic-node" || n.type === "service-node" || n.type === "cluster-node") return 50;
-  return NODE_HEIGHT;
 }
 
 /**
@@ -142,8 +123,7 @@ export function spreadDenseRanks(nodes: Node[]): Node[] {
  *
  * Process nodes sorted by y (top to bottom); for each node, check all placed
  * nodes whose x ranges overlap (same card width, `NODE_WIDTH`) and push it
- * below the lowest one by `MIN_GAP`. Use each card's REAL height (50 for
- * topic/service, 70 for others), not a single constant. O(n²), trivial for
+ * below the lowest one by `MIN_GAP`. Use each card's rendered height, not a single constant. O(n²), trivial for
  * this project's graph sizes (verified up to 122 nodes).
  */
 
@@ -218,7 +198,7 @@ export function buildFlow({ graph, severity, searchQuery }: BuildArgs): { nodes:
   const focused = new Set<string>();
   if (q) {
     for (const t of graph.topics) {
-      if (matches(t.name)) {
+      if (matches(t.name) || matches(t.type ?? "")) {
         focused.add(`topic:${t.name}`);
         t.publishers.forEach((p) => focused.add(p));
         t.subscribers.forEach((s) => focused.add(s));
@@ -231,8 +211,14 @@ export function buildFlow({ graph, severity, searchQuery }: BuildArgs): { nodes:
         n.subscribes.forEach((tn) => focused.add(`topic:${tn}`));
       }
     }
+    for (const a of graph.actions ?? []) {
+      if (matches(a.name) || matches(a.type ?? "")) {
+        focused.add(`act:${a.name}`);
+        [...a.servers, ...a.clients].forEach(n => focused.add(n));
+      }
+    }
     for (const s of graph.services) {
-      if (matches(s.name)) {
+      if (matches(s.name) || matches(s.type ?? "")) {
         focused.add(`svc:${s.name}`);
         (s.providers ?? []).forEach((p) => focused.add(p));
       }
@@ -339,12 +325,12 @@ export function buildFlow({ graph, severity, searchQuery }: BuildArgs): { nodes:
         target: id,
         type: "smoothstep",
         style: {
-          stroke: "#f97316",
+          stroke: "#a78bfa",
           strokeWidth: 1.2,
           strokeDasharray: "5,3",
           opacity: dim ? 0.15 : 1,
         },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#f97316", width: 12, height: 12 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa", width: 12, height: 12 },
       });
     }
   }
@@ -371,8 +357,8 @@ export function buildFlow({ graph, severity, searchQuery }: BuildArgs): { nodes:
         source: server,
         target: id,
         type: "smoothstep",
-        style: { stroke: "#ec4899", strokeWidth: 1.3, strokeDasharray: "4,2", opacity: dim ? 0.15 : 1 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#ec4899", width: 12, height: 12 },
+        style: { stroke: "#fbbf24", strokeWidth: 1.3, strokeDasharray: "4,2", opacity: dim ? 0.15 : 1 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#fbbf24", width: 12, height: 12 },
       });
     }
     for (const client of a.clients) {
@@ -383,18 +369,18 @@ export function buildFlow({ graph, severity, searchQuery }: BuildArgs): { nodes:
         source: id,
         target: client,
         type: "smoothstep",
-        style: { stroke: "#f472b6", strokeWidth: 1.1, strokeDasharray: "2,3", opacity: dim ? 0.15 : 1 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#f472b6", width: 11, height: 11 },
+        style: { stroke: "#fcd34d", strokeWidth: 1.1, strokeDasharray: "2,3", opacity: dim ? 0.15 : 1 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#fcd34d", width: 11, height: 11 },
       });
     }
   }
 
-  return { nodes: applyDagreLayout(nodes, edges), edges };
+  return { nodes, edges };
 }
 
 // ── Filter by entity type + namespace clustering ───────────────────────────
 // Pipeline: original flow → filter by entityVis → collapse namespaces (if toggle is on)
-// → re-layout with dagre. The result is memoized separately from hover dimming.
+// → route visible edges. The result is memoized separately from hover dimming.
 
 export interface FilterArgs {
   flow: { nodes: Node[]; edges: Edge[] };
@@ -406,21 +392,25 @@ export interface FilterArgs {
    * progress) — do not filter real topics/services, only the tool’s ephemeral node and its edges.
     */
   hideRosario?: boolean;
+  severityFilter?: string;
+  namespace?: string;
 }
 
-export function filterAndCluster({ flow, entityVis, groupByNs, expandedNs, hideRosario }: FilterArgs): { nodes: Node[]; edges: Edge[] } {
+export function filterAndCluster({ flow, entityVis, groupByNs, expandedNs, hideRosario, severityFilter, namespace }: FilterArgs): { nodes: Node[]; edges: Edge[] } {
   // Step 1: hide disabled types and ROSario nodes if the toggle is enabled.
   const visibleIds = new Set<string>();
   for (const n of flow.nodes) {
     const kind = TYPE_TO_KIND[n.type ?? ""];
     if (!kind || !entityVis[kind]) continue;
     if (hideRosario && kind === "ros" && (n.data as { isRosario?: boolean })?.isRosario) continue;
+    if (severityFilter && n.data.severity !== severityFilter) continue;
+    if (namespace && namespaceOf(String(n.data.label)) !== namespace) continue;
     visibleIds.add(n.id);
   }
   let nodes = flow.nodes.filter((n) => visibleIds.has(n.id));
   const edges = flow.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target));
 
-  if (!groupByNs) return { nodes: applyDagreLayout(nodes, edges), edges };
+  if (!groupByNs) return { nodes, edges };
 
   // Step 2: clustering. Group clusterable nodes by (kind, namespace).
   // Replace each group ≥CLUSTER_THRESHOLD with a cluster node.
@@ -462,14 +452,14 @@ export function filterAndCluster({ flow, entityVis, groupByNs, expandedNs, hideR
         count: g.nodes.length,
         kinds: [g.kind],
         worstSeverity: worst,
-        dimmed: false,
+        dimmed: g.nodes.every(n=>n.data.dimmed),
         // metadata for expansion
         _clusterKey: key,
       } as unknown as Record<string, unknown>,
     });
   }
 
-  if (clusterNodes.length === 0) return { nodes: applyDagreLayout(nodes, edges), edges };
+  if (clusterNodes.length === 0) return { nodes, edges };
 
   // Step 3: replace nodes with their clusters and redirect edges.
   nodes = [
@@ -490,7 +480,7 @@ export function filterAndCluster({ flow, entityVis, groupByNs, expandedNs, hideR
     newEdges.push({ ...e, id: `cl:${k}`, source: src, target: tgt });
   }
 
-  return { nodes: applyDagreLayout(nodes, newEdges), edges: newEdges };
+  return { nodes, edges: newEdges };
 }
 
 // ── Diff between two graph snapshots (auto-refresh) ───────────────────────

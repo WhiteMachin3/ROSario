@@ -26,7 +26,7 @@ export default function DocsPage() {
   const Active = active.Component;
 
   return (
-    <div className="flex gap-6 max-w-6xl mx-auto">
+    <div className="flex flex-col md:flex-row gap-3 md:gap-6 max-w-6xl mx-auto">
       {/* Section navigation */}
       <aside className="hidden md:block w-56 shrink-0">
         <div className="sticky top-4 space-y-3">
@@ -65,10 +65,10 @@ export default function DocsPage() {
       </div>
 
       {/* Content */}
-      <main className="flex-1 min-w-0 pb-16">
+      <article className="flex-1 min-w-0 pb-16">
         <div className="md:hidden mb-4" />
         <Active />
-      </main>
+      </article>
     </div>
   );
 }

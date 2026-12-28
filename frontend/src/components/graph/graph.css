@@ -1,0 +1,73 @@
+.graph-canvas .react-flow {
+  --xy-controls-button-background-color: #182235;
+  --xy-controls-button-background-color-hover: #263449;
+  --xy-controls-button-color: #e2e8f0;
+  --xy-controls-button-color-hover: #67e8f9;
+  --xy-controls-button-border-color: #40536d;
+  --xy-minimap-background-color: #182235;
+  background: #0b1220;
+}
+.graph-canvas .react-flow__controls,
+.graph-canvas .react-flow__minimap {
+  @apply rounded-xl overflow-hidden border border-surface-500 shadow-lg;
+}
+.graph-canvas .react-flow__controls-button {
+  width: 32px;
+  height: 32px;
+}
+.graph-canvas .react-flow__node > div {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-shadow: 0 6px 16px #02061740;
+}
+.graph-canvas .react-flow__node-ros-node > div {
+  background: #132741;
+}
+.graph-canvas .react-flow__node.selected > div {
+  outline: 3px solid #67e8f9;
+  outline-offset: 3px;
+}
+.graph-canvas .react-flow__node > div > p:first-of-type {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.graph-canvas .react-flow__node > div > p:nth-of-type(2) {
+  font-size: 11px;
+  line-height: 16px;
+}
+.graph-canvas .react-flow__node:hover {
+  z-index: 5;
+}
+
+.graph-canvas [data-detail="overview"] .react-flow__node > div > p:nth-of-type(2),
+.graph-canvas [data-detail="overview"] .react-flow__node-ros-node > div > div.flex {
+  display: none;
+}
+.graph-canvas [data-detail="overview"] .react-flow__node > div > p:first-of-type {
+  font-size: 21px;
+  line-height: 26px;
+}
+.graph-canvas [data-detail="normal"] .react-flow__node > div > p:first-of-type {
+  font-size: 16px;
+}
+
+.graph-canvas .overview-active .react-flow__viewport {
+  opacity: 0;
+}
+.graph-canvas .overview-active:has(.react-flow__node:focus-visible) .react-flow__viewport {
+  opacity: 1;
+}
+.graph-canvas .overview-active:has(.react-flow__node:focus-visible) > canvas {
+  display: none;
+}
+.graph-canvas .overview-active:not(:has(.react-flow__node:focus-visible)) .react-flow__edges {
+  display: none;
+}
+.graph-canvas .overview-active:not(:has(.react-flow__node:focus-visible)) .react-flow__node > div {
+  visibility: hidden;
+}
