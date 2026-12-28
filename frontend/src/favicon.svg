@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" role="img" aria-label="ROSario">
-<rect width="100" height="100" rx="22" fill="#091525"/><g fill="none" stroke="#56e4d2" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+<rect width="100" height="100" rx="22" fill="#090e17"/><g fill="none" stroke="#22d3ee" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
 <path d="M22 78V22H56L75 40 56 56H22"/>
 <path d="M50 56 77 78" stroke="#b1a2ff"/>
-<g fill="#56e4d2" stroke="none"><circle cx="22" cy="78" r="8"/><circle cx="22" cy="22" r="8"/><circle cx="75" cy="40" r="8"/></g>
+<g fill="#22d3ee" stroke="none"><circle cx="22" cy="78" r="8"/><circle cx="22" cy="22" r="8"/><circle cx="75" cy="40" r="8"/></g>
 <circle cx="77" cy="78" r="8" fill="#b1a2ff" stroke="none"/></g>
 </svg>

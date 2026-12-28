@@ -12,6 +12,8 @@ theme:
     scheme: slate
     primary: black
     accent: teal
+extra_css:
+  - brand.css
 nav:
   - English: index.md
   - Español: es.md

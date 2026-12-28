@@ -1,3 +1,4 @@
+import { Brand } from "../Brand";
 import { interpolate } from "../../i18n/catalog";
 import { readPreference, savePreference } from "../../preferences";
 import { LanguageSelector, useLanguage } from "../../i18n";
@@ -5,7 +6,7 @@ import SafetyGuide from "../auth/SafetyGuide";
 import { version } from "../../../package.json";
 import { NavLink } from "react-router-dom";
 import { useEffect, useState, useRef } from "react";
-import { X, Shield, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { X, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { sidebarLinks } from "./navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "../../store";
@@ -72,12 +73,7 @@ export default function Sidebar() {
         aria-label={text.mainNavigation}
       >
         <div className={`flex items-center gap-2.5 px-4 h-14 shrink-0 border-b border-surface-600 ${collapsed ? "sm:justify-center sm:gap-0 sm:px-3" : ""}`}>
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-200 to-brand-400 flex items-center justify-center shrink-0">
-            <Shield className="text-surface-900" size={15} strokeWidth={2.5} />
-          </div>
-          {(!collapsed || mobileNavOpen) && (
-            <span className="text-lg font-bold tracking-wide text-gray-100">ROSario</span>
-          )}
+          <Brand compact={collapsed && !mobileNavOpen} />
           <button className="sm:hidden ml-auto p-2" aria-label={text.close} onClick={()=>setMobileNavOpen(false)}>
             <X size={18}/>
           </button>

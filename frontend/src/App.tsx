@@ -1,6 +1,7 @@
+import { Brand } from "./components/Brand";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
-import { Shield, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { LanguageSelector, useLanguage } from "./i18n";
 import LoginPage from "./components/auth/LoginPage";
 import Toasts from "./components/ui/Toasts";
@@ -89,7 +90,7 @@ function BootShell() {
         path="*"
         element={
           <div className="fixed inset-0 z-[100] bg-surface-900 flex items-center justify-center">
-            <Shield className="text-brand-500 animate-pulse" size={32} />
+            <Brand compact large />
           </div>
         }
       />
@@ -114,8 +115,7 @@ function StandaloneDocs() {
     <div className="fixed inset-0 z-[100] bg-surface-900 flex flex-col">
       <header className="flex items-center flex-wrap gap-2 justify-between px-5 py-3 border-b border-surface-600 shrink-0">
         <div className="flex items-center gap-2">
-          <Shield className="text-brand-500" size={20} />
-          <span className="text-lg font-bold tracking-wider text-brand-500">ROSario</span>
+          <Brand />
           <span className="text-xs text-gray-500 ml-1">· {text.documentation}</span>
         </div>
         <LanguageSelector />

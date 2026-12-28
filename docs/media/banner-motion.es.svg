@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="336" viewBox="0 0 1280 336" role="img" aria-label="ROSario">
+<defs>
+<linearGradient id="bg"><stop stop-color="#090e17"/><stop offset="1" stop-color="#103849"/></linearGradient>
+<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25" fill="#64869c" opacity=".32"/></pattern>
+</defs>
+<rect width="1280" height="336" fill="url(#bg)"/><rect x="675" width="605" height="336" fill="url(#grid)"/>
+<g transform="translate(60 65) scale(1.48)"><g fill="none" stroke="#22d3ee" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M22 78V22H56L75 40 56 56H22"/>
+<path d="M50 56 77 78" stroke="#b1a2ff"/>
+<g fill="#22d3ee" stroke="none"><circle cx="22" cy="78" r="8"/><circle cx="22" cy="22" r="8"/><circle cx="75" cy="40" r="8"/></g>
+<circle cx="77" cy="78" r="8" fill="#b1a2ff" stroke="none"/></g></g>
+<g font-family="Inter, Lato, Arial, sans-serif">
+<text x="237" y="177" font-weight="bold" font-size="110" letter-spacing="-3" fill="#ecfeff">ROSario</text>
+<text x="88" y="254" font-size="32" fill="#cffafe">Seguridad robótica  ·  ROS 1 + ROS 2</text>
+</g>
+<g transform="translate(1004 168)"><circle r="75" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<circle r="136" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<circle r="202" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<circle r="263" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<g transform="rotate(15)" fill="#22d3ee">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#22d3ee" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(75)" fill="#b1a2ff">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#b1a2ff" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(135)" fill="#659eca">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#659eca" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(195)" fill="#22d3ee">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#22d3ee" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(255)" fill="#b1a2ff">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#b1a2ff" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(315)" fill="#659eca">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#659eca" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g><style>
+@keyframes travel { from { stroke-dashoffset: 45 } to { stroke-dashoffset: -365 } }
+@keyframes orbit { to { stroke-dashoffset: -44 } }
+@keyframes beacon { 0%, 100% { opacity: .14 } 50% { opacity: .65 } }
+.signal { stroke-dasharray: 26 410; animation: travel 4s linear infinite; }
+.halo { animation: beacon 3s ease-in-out infinite; }
+circle[stroke-dasharray] { animation: orbit 9s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .signal, .halo, circle[stroke-dasharray] { animation: none; }
+  .signal { display: none; }
+}
+</style>
+<g transform="rotate(15)" fill="none" stroke="#22d3ee" stroke-linecap="round">
+<circle class="halo" style="animation-delay:-0.0s" cx="107" r="13" opacity=".25" stroke-width="3"/>
+<path class="signal" style="animation-delay:-0.0s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke-width="9" opacity=".25"/>
+<path class="signal" style="animation-delay:-0.0s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke="#ecfeff" stroke-width="2.5"/>
+</g>
+<g transform="rotate(75)" fill="none" stroke="#b1a2ff" stroke-linecap="round">
+<circle class="halo" style="animation-delay:-0.73s" cx="107" r="13" opacity=".25" stroke-width="3"/>
+<path class="signal" style="animation-delay:-0.73s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke-width="9" opacity=".25"/>
+<path class="signal" style="animation-delay:-0.73s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke="#ecfeff" stroke-width="2.5"/>
+</g>
+<g transform="rotate(135)" fill="none" stroke="#659eca" stroke-linecap="round">
+<circle class="halo" style="animation-delay:-1.46s" cx="107" r="13" opacity=".25" stroke-width="3"/>
+<path class="signal" style="animation-delay:-1.46s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke-width="9" opacity=".25"/>
+<path class="signal" style="animation-delay:-1.46s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke="#ecfeff" stroke-width="2.5"/>
+</g>
+<g transform="rotate(195)" fill="none" stroke="#22d3ee" stroke-linecap="round">
+<circle class="halo" style="animation-delay:-2.19s" cx="107" r="13" opacity=".25" stroke-width="3"/>
+<path class="signal" style="animation-delay:-2.19s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke-width="9" opacity=".25"/>
+<path class="signal" style="animation-delay:-2.19s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke="#ecfeff" stroke-width="2.5"/>
+</g>
+<g transform="rotate(255)" fill="none" stroke="#b1a2ff" stroke-linecap="round">
+<circle class="halo" style="animation-delay:-2.92s" cx="107" r="13" opacity=".25" stroke-width="3"/>
+<path class="signal" style="animation-delay:-2.92s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke-width="9" opacity=".25"/>
+<path class="signal" style="animation-delay:-2.92s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke="#ecfeff" stroke-width="2.5"/>
+</g>
+<g transform="rotate(315)" fill="none" stroke="#659eca" stroke-linecap="round">
+<circle class="halo" style="animation-delay:-3.65s" cx="107" r="13" opacity=".25" stroke-width="3"/>
+<path class="signal" style="animation-delay:-3.65s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke-width="9" opacity=".25"/>
+<path class="signal" style="animation-delay:-3.65s" d="M0 0H107L166 -55H270 M0 0H107L175 64H275" stroke="#ecfeff" stroke-width="2.5"/>
+</g>
+<path d="M-50 -29V29L0 58 50 29V-29L0 -58Z" stroke="#22d3ee" fill="#111827" stroke-width="3"/>
+<g transform="translate(-41 -41) scale(.82)"><g fill="none" stroke="#22d3ee" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M22 78V22H56L75 40 56 56H22"/>
+<path d="M50 56 77 78" stroke="#b1a2ff"/>
+<g fill="#22d3ee" stroke="none"><circle cx="22" cy="78" r="8"/><circle cx="22" cy="22" r="8"/><circle cx="75" cy="40" r="8"/></g>
+<circle cx="77" cy="78" r="8" fill="#b1a2ff" stroke="none"/></g></g></g>
+</svg>

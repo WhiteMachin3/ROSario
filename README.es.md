@@ -1,12 +1,15 @@
 <p align="center">
-  <img src="docs/media/banner.es.svg" alt="ROSario · Seguridad robótica para ROS 1 y ROS 2" width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/media/banner-motion.es.svg">
+    <img src="docs/media/banner.es.svg" alt="ROSario · Seguridad robótica para ROS 1 y ROS 2" width="100%">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="LICENSE.md"><img alt="Uso académico y no comercial" src="https://img.shields.io/badge/licencia-acad%C3%A9mica%20y%20no%20comercial-6253ac?style=flat-square"></a>
-  <img alt="ROS 1 Noetic" src="https://img.shields.io/badge/ROS_1-Noetic-145b68?style=flat-square">
-  <img alt="ROS 2 Humble" src="https://img.shields.io/badge/ROS_2-Humble-145b68?style=flat-square">
-  <img alt="English / Español" src="https://img.shields.io/badge/docs-EN%20%2F%20ES-344765?style=flat-square">
+  <a href="LICENSE.md"><img alt="Uso académico y no comercial" src="https://img.shields.io/badge/licencia-acad%C3%A9mica%20y%20no%20comercial-155e75?style=flat-square"></a>
+  <img alt="ROS 1 Noetic" src="https://img.shields.io/badge/ROS_1-Noetic-0e7490?style=flat-square">
+  <img alt="ROS 2 Humble" src="https://img.shields.io/badge/ROS_2-Humble-0e7490?style=flat-square">
+  <img alt="English / Español" src="https://img.shields.io/badge/docs-EN%20%2F%20ES-263449?style=flat-square">
 </p>
 
 <p align="center">
@@ -78,7 +81,7 @@ El panel permite saber qué robots requieren atención y cómo funcionan los ser
 
 ### Grafo del robot
 
-El robot simulado publica cuatro tópicos y ofrece un servicio. Al seleccionar un tópico se ven el tipo de mensaje y los nodos relacionados. La vista de lista muestra el mismo grafo por espacios de nombres.
+El grafo de Atlas conecta siete nodos mediante cinco tópicos. Al seleccionar un tópico se ven el tipo de mensaje y los nodos relacionados. La vista de lista muestra el mismo grafo por espacios de nombres.
 
 Puedes buscar nodos, tópicos y servicios, filtrar por tipo, agrupar por espacio de nombres, consultar clientes y servidores de acciones, resaltar conexiones, ocultar los nodos de ROSario y exportar el grafo en PNG. La vista se puede actualizar automáticamente. Cuando existen dos capturas, la comparación muestra qué elementos aparecieron, cuáles desaparecieron y qué tópicos cambiaron de tipo.
 
@@ -91,13 +94,17 @@ El **inspector de tópicos** muestra un mismo barrido láser como gráfico de di
 - **Grabaciones**. Carga, análisis sin conexión y reproducción de archivos de ROS 1 (`.bag`) y grabaciones SQLite de ROS 2 (`.db3` y archivos `.bag.tar.gz` compatibles). La vista de tareas muestra el progreso y los resultados. La reproducción publica datos y puede afectar a los sistemas conectados.
 
 <details>
-<summary><strong>Ver el grafo del robot y el inspector 3D</strong> · Capturas del laboratorio</summary>
+<summary><strong>Ver el grafo del robot y el inspector 3D</strong> · Capturas de la simulación</summary>
 
-| Grafo ROS | Nube de puntos |
-| :---: | :---: |
-| ![Nodo de un robot simulado conectado a tópicos de batería e imágenes de cámara.](docs/media/graph.png) | ![Anillo de puntos de colores sobre la cuadrícula tridimensional del inspector.](docs/media/cloud.png) |
+El grafo muestra cómo viajan los datos de la cámara desde `/atlas/camera` hasta `/atlas/navigation` a través de `/atlas/perception`.
 
-El grafo muestra qué lugar ocupa cada tópico en el sistema. El inspector permite ver los datos que transporta.
+![Grafo de Atlas con los tópicos de imagen, nube de puntos, batería, LiDAR y pose.](docs/media/graph.png)
+
+En el inspector, el tópico `/atlas/points` muestra una nube de 13 440 puntos simulados.
+
+<p align="center">
+  <img src="docs/media/cloud.png" width="680" alt="Nube de puntos de Atlas en forma de anillo sobre la cuadrícula 3D del inspector.">
+</p>
 </details>
 
 ### Catálogo de módulos

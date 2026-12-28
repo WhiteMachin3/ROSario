@@ -1,12 +1,15 @@
 <p align="center">
-  <img src="docs/media/banner.svg" alt="ROSario · Robotics security for ROS 1 and ROS 2" width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/media/banner-motion.svg">
+    <img src="docs/media/banner.svg" alt="ROSario · Robotics security for ROS 1 and ROS 2" width="100%">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="LICENSE.md"><img alt="Academic and non-commercial use" src="https://img.shields.io/badge/license-academic%20%26%20noncommercial-6253ac?style=flat-square"></a>
-  <img alt="ROS 1 Noetic" src="https://img.shields.io/badge/ROS_1-Noetic-145b68?style=flat-square">
-  <img alt="ROS 2 Humble" src="https://img.shields.io/badge/ROS_2-Humble-145b68?style=flat-square">
-  <img alt="English / Español" src="https://img.shields.io/badge/docs-EN%20%2F%20ES-344765?style=flat-square">
+  <a href="LICENSE.md"><img alt="Academic and non-commercial use" src="https://img.shields.io/badge/license-academic%20%26%20noncommercial-155e75?style=flat-square"></a>
+  <img alt="ROS 1 Noetic" src="https://img.shields.io/badge/ROS_1-Noetic-0e7490?style=flat-square">
+  <img alt="ROS 2 Humble" src="https://img.shields.io/badge/ROS_2-Humble-0e7490?style=flat-square">
+  <img alt="English / Español" src="https://img.shields.io/badge/docs-EN%20%2F%20ES-263449?style=flat-square">
 </p>
 
 <p align="center">
@@ -48,7 +51,7 @@
 <details>
 <summary>Review board</summary>
 
-![A reviewer moves a location finding from New to Verified, filters by High and returns to all findings.](docs/media/review.gif)
+![A reviewer moves an unsigned configuration finding from New to Verified, filters by High and returns to all findings.](docs/media/review.gif)
 
 </details>
 
@@ -78,7 +81,7 @@ The dashboard answers two questions at a glance. Which robots need attention, an
 
 ### Robot graph
 
-Here the simulated rover publishes four topics and offers one service. Select a topic to see its message type and endpoints, then switch to the list to read the same graph by namespace.
+The Atlas simulation connects seven nodes through five topics. Select a topic to see its message type and endpoints, then switch to the list to read the same graph by namespace.
 
 Search nodes, topics and services. Filter entity types, group namespaces, inspect action clients and servers, highlight connections, hide ROSario nodes or export the canvas as PNG. Refresh the saved view and compare available snapshots to see additions, removals and topic type changes.
 
@@ -91,13 +94,17 @@ The **Topic inspector** shows the same laser scan as a distance plot and as raw 
 - **Recordings** support upload, offline analysis and playback of ROS 1 bags (`.bag`) and ROS 2 SQLite recordings (`.db3` and supported `.bag.tar.gz` archives). The jobs view tracks progress and results. Playback publishes data and can affect connected systems.
 
 <details>
-<summary><strong>See the robot graph and 3D inspector</strong> · Lab screenshots</summary>
+<summary><strong>See the robot graph and 3D inspector</strong> · Simulation screenshots</summary>
 
-| ROS graph | Point cloud |
-| :---: | :---: |
-| ![A simulated robot node linked to topics including battery state and camera images.](docs/media/graph.png) | ![A ring of colored points on the inspector's three-dimensional grid.](docs/media/cloud.png) |
+The graph traces camera data from `/atlas/camera` through `/atlas/perception` to `/atlas/navigation`.
 
-These views show two ways to interpret a topic. The graph shows where it fits in the system. The inspector shows the data it carries.
+![Atlas graph showing image, point cloud, battery, LiDAR and pose topics.](docs/media/graph.png)
+
+The inspector displays 13,440 simulated points from `/atlas/points`.
+
+<p align="center">
+  <img src="docs/media/cloud.png" width="680" alt="A ring of colored points on the 3D grid in the Atlas topic inspector.">
+</p>
 </details>
 
 ### Module catalog

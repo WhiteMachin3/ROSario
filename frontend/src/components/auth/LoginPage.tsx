@@ -1,5 +1,7 @@
+import LoginBackdrop from "./LoginBackdrop";
+import { Brand } from "../Brand";
 import { useState, type FormEvent } from "react";
-import { Shield, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { authApi } from "../../api/auth";
 import { LanguageSelector, useLanguage } from "../../i18n";
 import { authError } from "./authError";
@@ -30,14 +32,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-surface-900 bg-[radial-gradient(ellipse_at_top,#103849,transparent_65%)] flex overflow-y-auto p-4">
+    <div className="fixed inset-0 z-[100] bg-surface-900 login-scene isolate flex overflow-y-auto p-4">
+      <LoginBackdrop />
       <form
         onSubmit={handleSubmit}
         className="m-auto w-full max-w-sm bg-surface-800 border border-surface-600 rounded-2xl p-7 shadow-2xl"
       >
         <div className="flex items-center flex-wrap gap-2 mb-2">
-          <Shield className="text-brand-300" size={22} />
-          <span className="text-lg font-bold tracking-wider text-brand-300">ROSario</span>
+          <Brand />
           <div className="ml-auto"><LanguageSelector /></div>
         </div>
         <p className="text-sm leading-relaxed text-gray-300 mb-6">

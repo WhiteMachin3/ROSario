@@ -42,3 +42,27 @@
     scroll-behavior: auto !important;
   }
 }
+
+.brand-backdrop {
+  background-image: radial-gradient(ellipse at center, #090e17 18%, #090e1799 65%, #090e17 95%),
+    url("./brand-graph.svg"), radial-gradient(ellipse at top, #103849, transparent 75%);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover, max(880px, 95vw), cover;
+}
+
+.login-scene {
+  background:
+    radial-gradient(ellipse at 18% 28%, #0e749039, transparent 48%),
+    radial-gradient(ellipse at 85% 78%, #7555cb29, transparent 46%),
+    #060c16;
+}
+
+.login-scene > form {
+  box-shadow: 0 0 0 1px #67e8f91a, 0 25px 85px #030712cc, 0 0 65px #22d3ee12;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-scene { background: url("./brand-graph.svg") center / cover no-repeat #090e17; }
+  .login-scene canvas { display: none; }
+}

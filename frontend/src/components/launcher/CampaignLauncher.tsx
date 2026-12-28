@@ -1,3 +1,4 @@
+import { Brand } from "../Brand";
 import { SEVERITY_BG } from "../ui/severity";
 import { useCampaigns } from "../../hooks/useCampaigns";
 import DeleteCampaignDialog from "../ui/DeleteCampaignDialog";
@@ -5,7 +6,7 @@ import { useLanguage, LanguageSelector } from "../../i18n";
 import { interpolate } from "../../i18n/catalog";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Shield, Layers, Plus, Check, ArrowRight, Loader2, Trash2, BookOpen } from "lucide-react";
+import { Layers, Plus, Check, ArrowRight, Loader2, Trash2, BookOpen } from "lucide-react";
 import { campaignsApi } from "../../api/campaigns";
 import { useStore } from "../../store";
 import type { Campaign } from "../../api/types";
@@ -86,13 +87,12 @@ export default function CampaignLauncher() {
   });
 
   return (
-    <div className="fixed inset-0 z-[100] bg-surface-900 overflow-y-auto flex p-4">
+    <div className="fixed inset-0 z-[100] bg-surface-900 brand-backdrop overflow-y-auto flex p-4">
       <div className="m-auto w-full max-w-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center gap-3 mb-6">
-          <Shield className="text-brand-500" size={32} />
           <div>
-            <h1 className="text-2xl font-bold tracking-wider text-brand-500">ROSario</h1>
+            <h1><Brand large /></h1>
             <p className="text-xs text-gray-500 mt-0.5">{text.platform}</p>
           </div>
           <LanguageSelector />

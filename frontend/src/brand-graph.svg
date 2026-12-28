@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="-300 -300 600 600" role="img" aria-label="ROSario">
+<circle r="75" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<circle r="136" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<circle r="202" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<circle r="263" fill="none" stroke="#40536d" stroke-dasharray="4 7"/>
+<g transform="rotate(15)" fill="#22d3ee">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#22d3ee" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(75)" fill="#b1a2ff">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#b1a2ff" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(135)" fill="#659eca">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#659eca" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(195)" fill="#22d3ee">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#22d3ee" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(255)" fill="#b1a2ff">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#b1a2ff" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+<g transform="rotate(315)" fill="#659eca">
+<path d="M0 0H107L166 -55H270 M107 0L175 64H275" stroke="#659eca" stroke-width="2" opacity=".65" fill="none"/>
+<circle cx="107" r="8"/><circle cx="166" cy="-55" r="5"/><circle cx="175" cy="64" r="5"/></g>
+</svg>
